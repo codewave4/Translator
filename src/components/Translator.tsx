@@ -512,16 +512,44 @@ function CompareCard({
 export default function Translator({
   notify,
   openApiSignal = 0,
+  active = true,
 }: {
   notify: Notify;
   /** هر بار که عوض شود، موتور «کلید اختصاصی» انتخاب و پنل کلید باز می‌شود (از تب چت) */
   openApiSignal?: number;
+  /** تب مترجم فعال است؛ چون تب‌ها همیشه سوارند، هنگام ترک تب صدا و میکروفون متوقف می‌شوند */
+  active?: boolean;
 }) {
   const i18n = useI18n();
   const { t, n, ln, lang } = i18n;
 
-  const [input, setInput] = useState("");
-  const [output, setOutput] = useState("");
+  /** پیش‌نویس ذخیره‌شده (متن + ترجمه) تا با رفرش صفحه از دست نرود */
+  const [draft0] = useState<{
+    input: string;
+    output: string;
+    usedEngine: EngineUsed | null;
+    detected: string;
+  }>(() => {
+    try {
+      const v = JSON.parse(store.get("salam-tr-draft", "null"));
+      if (v && typeof v.input === "string" && typeof v.output === "string") {
+        return {
+          input: v.input,
+          output: v.output,
+          usedEngine: (["google", "mymemory", "custom"].includes(v.usedEngine)
+            ? v.usedEngine
+            : null) as EngineUsed | null,
+          detected: typeof v.detected === "string" ? v.detected : "",
+        };
+      }
+    } catch {
+      /* noop */
+    }
+    return { input: "", output: "", usedEngine: null as EngineUsed | null, detected: "" };
+  });
+
+  const [input, setInput] = useState(draft0.input);
+  const [output, setOutput] = useState(draft0.output);
   const [alternatives, setAlternatives] = useState<string[]>([]);
   const [src, setSrc] = useState(() => {
     const v = store.get("salam-tr-src", "auto");
@@ -531,14 +559,14 @@ export default function Translator({
     const v = store.get("salam-tr-tgt", "en");
     return validCode(v, false) ? v : "en";
   });
-  const [detected, setDetected] = useState("");
+  const [detected, setDetected] = useState(draft0.detected);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 1 });
   const [engine, setEngine] = useState<Engine>(() => {
     const v = store.get("salam-tr-engine", "google");
     return validEngine(v) ? v : "google";
   });
-  const [usedEngine, setUsedEngine] = useState<EngineUsed | null>(null);
+  const [usedEngine, setUsedEngine] = useState<EngineUsed | null>(draft0.usedEngine);
   const [api, setApi] = useState<ApiSettings>(loadApiSettings);
   const [showApi, setShowApi] = useState(false);
   const [auto, setAuto] = useState(() => store.get("salam-tr-auto", "1") === "1");
@@ -566,8 +594,8 @@ export default function Translator({
   const [cmpSpeaking, setCmpSpeaking] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
-  /** بعد از بازگردانی از تاریخچه، ترجمهٔ خودکار نباید خروجیِ بازگردانده‌شده را بازنویسی کند */
-  const restoredRef = useRef(false);
+  /** بعد از بازگردانی از تاریخچه یا لود پیش‌نویس، ترجمهٔ خودکار نباید خروجی را بازنویسی کند */
+  const restoredRef = useRef(draft0.output !== "");
   const cmpAbortRef = useRef<AbortController | null>(null);
   const recRef = useRef<any>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -578,6 +606,22 @@ export default function Translator({
   useEffect(() => store.set("salam-tr-engine", engine), [engine]);
   useEffect(() => store.set("salam-tr-outsize", String(outSize)), [outSize]);
   useEffect(() => saveApiSettings(api), [api]);
+  // ذخیرهٔ پیش‌نویس (متن + ترجمه) برای رفرش صفحه
+  useEffect(() => {
+    store.set("salam-tr-draft", JSON.stringify({ input, output, usedEngine, detected }));
+  }, [input, output, usedEngine, detected]);
+  // با رفتن به تب دیگر، پخش صدا و میکروفون متوقف می‌شوند
+  useEffect(() => {
+    if (active) return;
+    stopSpeak();
+    setSpeaking(null);
+    try {
+      recRef.current?.stop?.();
+    } catch {
+      /* noop */
+    }
+    setListening(false);
+  }, [active]);
   // با انتخاب «کلید اختصاصی» بدون کلید ذخیره‌شده، پنل خودکار باز شود
   useEffect(() => {
     if (engine === "custom" && !hasActiveKey(api)) setShowApi(true);
@@ -1057,7 +1101,7 @@ export default function Translator({
     setTgt(item.tgt);
     setInput(item.sourceText);
     setOutput(item.translatedText);
-    setUsedEngine(null);
+    setUsedEngine(item.engine ?? null);
     setDetected("");
     setAlternatives([]);
     setDict(undefined);

@@ -41,7 +41,10 @@ interface Msg extends ChatMessage {
 function loadChat(): Msg[] {
   try {
     const v = JSON.parse(localStorage.getItem(CHAT_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((m) => m && typeof m.content === "string") : [];
+    // پیام‌های خالی (مثلاً دستیارِ نیمه‌کارهٔ یک استریم ناتمام) بارگذاری نمی‌شوند
+    return Array.isArray(v)
+      ? v.filter((m) => m && typeof m.content === "string" && m.content.trim() !== "")
+      : [];
   } catch {
     return [];
   }
@@ -49,7 +52,10 @@ function loadChat(): Msg[] {
 
 function saveChat(msgs: Msg[]) {
   try {
-    localStorage.setItem(CHAT_KEY, JSON.stringify(msgs.slice(-200)));
+    localStorage.setItem(
+      CHAT_KEY,
+      JSON.stringify(msgs.filter((m) => m.content.trim() !== "").slice(-200))
+    );
   } catch {
     /* noop */
   }
@@ -152,7 +158,12 @@ export default function Chat({ notify, onSetupKey }: Props) {
         );
         return;
       }
-      setMsgs((prev) => prev.filter((m) => m.id !== id));
+      // اگر بخشی از پاسخ رسیده بود، همان نگه داشته می‌شود و فقط خطا اعلام می‌شود
+      setMsgs((prev) =>
+        prev
+          .map((m) => (m.id === id ? { ...m, stopped: true } : m))
+          .filter((m) => m.id !== id || m.content.trim())
+      );
       notify(
         e instanceof ProviderError ? providerErrorMessage(e, t, providerById(settings.provider).name) : t("n_chat_error"),
         "error"

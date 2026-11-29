@@ -48,7 +48,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: true,
     keyUrl: "https://aistudio.google.com/app/apikey",
     keyHint: "AIza…",
-    models: ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-1.5-pro"],
+    models: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite"],
     color: "#4285F4",
   },
   {
@@ -57,7 +57,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: false,
     keyUrl: "https://platform.openai.com/api-keys",
     keyHint: "sk-…",
-    models: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1", "gpt-3.5-turbo"],
+    models: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
     endpoint: "https://api.openai.com/v1/chat/completions",
     color: "#10A37F",
   },
@@ -67,7 +67,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: true,
     keyUrl: "https://console.groq.com/keys",
     keyHint: "gsk_…",
-    models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "gemma2-9b-it", "mixtral-8x7b-32768"],
+    models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-20b", "qwen/qwen3-32b"],
     endpoint: "https://api.groq.com/openai/v1/chat/completions",
     color: "#F55036",
   },
@@ -119,7 +119,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: false,
     keyUrl: "https://console.x.ai/",
     keyHint: "xai-…",
-    models: ["grok-3-mini", "grok-3", "grok-2-1212"],
+    models: ["grok-3-mini", "grok-3", "grok-4"],
     endpoint: "https://api.x.ai/v1/chat/completions",
     color: "#111111",
     keyPattern: /^xai-[A-Za-z0-9]{20,}$/,
@@ -347,8 +347,10 @@ function clean(out: string): string {
 /* ---------------- فراخوانی سرویس‌ها ---------------- */
 
 async function doFetch(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+  // فقط GET تکرار می‌شود؛ تکرار خودکار POST ممکن است درخواست رسیده را دوباره بفرستد و هزینهٔ مضاعف بسازد
+  const attempts = !init.method || init.method.toUpperCase() === "GET" ? 2 : 1;
   let lastErr: unknown = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const t = AbortSignal.timeout(30000);
       const s = signal ? AbortSignal.any([signal, t]) : t;
@@ -356,7 +358,7 @@ async function doFetch(url: string, init: RequestInit, signal?: AbortSignal): Pr
     } catch (e) {
       if (isAbort(e)) throw e;
       lastErr = e;
-      if (attempt === 0) await new Promise((r) => setTimeout(r, 800));
+      if (attempt === 0 && attempts > 1) await new Promise((r) => setTimeout(r, 800));
     }
   }
   throw lastErr instanceof ProviderError ? lastErr : new ProviderError("network");
@@ -522,6 +524,23 @@ async function readSse(
       if (!line.startsWith("data:")) continue;
       const payload = line.slice(5).trim();
       if (!payload || payload === "[DONE]") continue;
+      try {
+        const piece = extract(JSON.parse(payload));
+        if (piece) {
+          full += piece;
+          onToken(piece);
+        }
+      } catch {
+        /* تکه ناقص JSON — رد می‌شود */
+      }
+    }
+  }
+  buf += dec.decode();
+  // آخرین تکه اگر بدون خطِ جدید مانده باشد هم پردازش می‌شود
+  const tail = buf.trim();
+  if (tail.startsWith("data:")) {
+    const payload = tail.slice(5).trim();
+    if (payload && payload !== "[DONE]") {
       try {
         const piece = extract(JSON.parse(payload));
         if (piece) {
@@ -733,7 +752,7 @@ function keepTextModel(id: string, p: ProviderId): boolean {
 /** مدل پیشنهادی هر سرویس (ارزان، سریع و مناسب ترجمه) */
 export function recommendedModel(p: ProviderId, ids: string[]): string {
   const prefs: Record<ProviderId, RegExp[]> = {
-    gemini: [/^gemini-2\.0-flash$/, /^gemini-2\.\d-flash$/, /flash-lite/, /flash/],
+    gemini: [/^gemini-2\.5-flash$/, /^gemini-2\.\d-flash$/, /flash-lite/, /flash/],
     openai: [/^gpt-4o-mini$/, /^gpt-4\.1-mini$/, /mini/, /^gpt-4o$/],
     groq: [/llama-3\.3-70b-versatile/, /llama-3\.1-8b-instant/, /llama/],
     openrouter: [/llama-3\.3-70b-instruct:free/, /gemini.*flash.*:free/, /:free$/],

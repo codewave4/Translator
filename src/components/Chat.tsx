@@ -88,6 +88,9 @@ export default function Chat({ notify, onSetupKey }: Props) {
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const msgsRef = useRef(msgs);
+  msgsRef.current = msgs;
+  const saveTimerRef = useRef<number | null>(null);
 
   // تنظیمات کلید ممکن است در تب مترجم عوض شده باشد؛ هر بار که چت باز می‌شود دوباره بخوان
   useEffect(() => {
@@ -100,7 +103,14 @@ export default function Chat({ notify, onSetupKey }: Props) {
     };
   }, []);
 
-  useEffect(() => saveChat(msgs), [msgs]);
+  // ذخیرهٔ چت حداکثر هر ۸۰۰ میلی‌ثانیه؛ موقع استریم روی هر تکهٔ متن ذخیره نمی‌شود
+  useEffect(() => {
+    if (saveTimerRef.current !== null) return;
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      saveChat(msgsRef.current);
+    }, 800);
+  }, [msgs]);
 
   // اسکرول خودکار به آخرین پیام
   useEffect(() => {

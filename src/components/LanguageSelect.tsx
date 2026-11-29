@@ -107,7 +107,6 @@ export default function LanguageSelect({ value, onChange, allowAuto, align = "st
                 <Search className="h-4 w-4 shrink-0 text-ink/40 dark:text-white/40" />
                 <input
                   value={q}
-                  autoFocus
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={t("search_lang")}
                   className="w-full bg-transparent text-base font-medium text-ink outline-none placeholder:text-ink/35 dark:text-white dark:placeholder:text-white/35"

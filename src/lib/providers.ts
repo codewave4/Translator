@@ -551,6 +551,8 @@ export async function providerChat(
   const model = activeModel(settings);
   if (!key) throw new ProviderError("unauthorized");
   const msgs = history.slice(-CHAT_HISTORY_LIMIT);
+  // گفتگو باید با پیام کاربر شروع شود؛ پیام دستیار در ابتدای برش حذف می‌شود (جمنای آن را رد می‌کند)
+  while (msgs.length > 0 && msgs[0].role !== "user") msgs.shift();
 
   if (p.id === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -580,9 +582,10 @@ export async function providerChat(
     const full = await readSse(
       res,
       (j) => {
-        const parts = (j as { candidates?: { content?: { parts?: { text?: string }[] } }[] })
+        const parts = (j as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] })
           ?.candidates?.[0]?.content?.parts;
-        return Array.isArray(parts) ? parts.map((x) => x.text ?? "").join("") : "";
+        // بخش‌های «تفکر» مدل نمایش داده نمی‌شوند
+        return Array.isArray(parts) ? parts.filter((x) => !x.thought).map((x) => x.text ?? "").join("") : "";
       },
       onToken
     );
@@ -623,22 +626,88 @@ export async function providerChat(
   if (!ctype.includes("text/event-stream")) {
     // سرویس استریم نداد؛ پاسخ یک‌جا
     const data = await res.json().catch(() => null);
-    const text = data?.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || !text.trim()) throw new ProviderError("generic");
+    const rawText = data?.choices?.[0]?.message?.content;
+    if (typeof rawText !== "string" || !rawText.trim()) throw new ProviderError("generic");
+    const text = rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    if (!text) throw new ProviderError("generic");
     onToken(text);
     return text;
   }
 
-  const full = await readSse(
+  // بلوک‌های <think> مدل‌های استدلالی نه زنده نشان داده می‌شوند نه ذخیره
+  let shown = "";
+  const thinkFilter = createThinkFilter((t) => {
+    shown += t;
+    onToken(t);
+  });
+  await readSse(
     res,
     (j) => {
       const d = (j as { choices?: { delta?: { content?: string | null } }[] })?.choices?.[0]?.delta;
       return typeof d?.content === "string" ? d.content : "";
     },
-    onToken
+    thinkFilter.push
   );
-  if (!full.trim()) throw new ProviderError("generic");
-  return full.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  thinkFilter.flush();
+  if (!shown.trim()) throw new ProviderError("generic");
+  return shown.trim();
+}
+
+/**
+ * فیلتر زندهٔ بلوک‌های <think>: تکه‌های داخل بلوک تفکر رد می‌شوند و
+ * برچسبی که بین دو تکه نصف شده باشد هم درست تشخیص داده می‌شود.
+ */
+function createThinkFilter(out: (t: string) => void) {
+  const OPEN = "<think>";
+  const CLOSE = "</think>";
+  let buf = "";
+  let inside = false;
+
+  const drain = (final: boolean) => {
+    for (;;) {
+      if (inside) {
+        const end = buf.indexOf(CLOSE);
+        if (end === -1) {
+          // فقط دمِ احتمالیِ برچسب پایانی نگه داشته می‌شود
+          buf = final ? "" : buf.slice(-(CLOSE.length - 1));
+          return;
+        }
+        buf = buf.slice(end + CLOSE.length);
+        inside = false;
+      } else {
+        const start = buf.indexOf(OPEN);
+        if (start === -1) {
+          if (final) {
+            if (buf) out(buf);
+            buf = "";
+          } else {
+            // انتهای بافر ممکن است ابتدای نصفهٔ <think> باشد؛ همان تکه نگه داشته می‌شود
+            let hold = 0;
+            for (let k = Math.min(OPEN.length - 1, buf.length); k > 0; k--) {
+              if (buf.endsWith(OPEN.slice(0, k))) {
+                hold = k;
+                break;
+              }
+            }
+            if (buf.length > hold) out(buf.slice(0, buf.length - hold));
+            buf = buf.slice(buf.length - hold);
+          }
+          return;
+        }
+        if (start > 0) out(buf.slice(0, start));
+        buf = buf.slice(start + OPEN.length);
+        inside = true;
+      }
+    }
+  };
+
+  return {
+    push: (tok: string) => {
+      buf += tok;
+      drain(false);
+    },
+    flush: () => drain(true),
+  };
 }
 
 /* ---------------- لیست زنده مدل‌ها ---------------- */

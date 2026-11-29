@@ -1,4 +1,4 @@
-import { Globe, Languages, MessageSquare, Moon, Sun } from "lucide-react";
+import { Globe, History, Languages, MessageSquare, Moon, Sun } from "lucide-react";
 import { GithubIcon } from "./icons";
 import { GITHUB_URL } from "./Sections";
 import { useI18n } from "../lib/i18n";
@@ -63,8 +63,9 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
           <a
             href="#history"
             onClick={() => onTab("translate")}
-            className="rounded-xl px-4 py-2 text-sm font-bold text-ink/60 transition hover:text-pine-950 dark:text-white/60 dark:hover:text-white"
+            className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-ink/60 transition hover:text-pine-950 dark:text-white/60 dark:hover:text-white"
           >
+            <History className="h-4 w-4" />
             {t("nav_history")}
           </a>
         </nav>
@@ -126,6 +127,7 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
             onClick={() => onTab("translate")}
             className="flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-black text-ink/60 transition dark:text-white/60"
           >
+            <History className="h-4 w-4" />
             {t("nav_history")}
           </a>
         </div>

@@ -74,9 +74,11 @@ interface Props {
   notify: Notify;
   /** باز کردن مترجم + پنل کلید */
   onSetupKey: () => void;
+  /** تب چت فعال است؛ چون تب‌ها همیشه سوارند، تنظیمات کلید هنگام فعال‌شدن دوباره خوانده می‌شود */
+  active: boolean;
 }
 
-export default function Chat({ notify, onSetupKey }: Props) {
+export default function Chat({ notify, onSetupKey, active }: Props) {
   const { t, isFa } = useI18n();
   const [api, setApi] = useState<ApiSettings>(loadApiSettings);
   const [msgs, setMsgs] = useState<Msg[]>(loadChat);
@@ -92,7 +94,11 @@ export default function Chat({ notify, onSetupKey }: Props) {
   msgsRef.current = msgs;
   const saveTimerRef = useRef<number | null>(null);
 
-  // تنظیمات کلید ممکن است در تب مترجم عوض شده باشد؛ هر بار که چت باز می‌شود دوباره بخوان
+  // تنظیمات کلید ممکن است در تب مترجم عوض شده باشد؛ با فعال‌شدن تب چت دوباره خوانده می‌شود
+  useEffect(() => {
+    if (active) setApi(loadApiSettings());
+  }, [active]);
+
   useEffect(() => {
     setApi(loadApiSettings());
     const onFocus = () => setApi(loadApiSettings());

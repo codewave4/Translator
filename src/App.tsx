@@ -174,14 +174,14 @@ export default function App() {
         )}
 
         <main className="pb-4">
-          {tab === "translate" ? (
-            <>
-              <Translator notify={notify} openApiSignal={openApiSignal} />
-              <Features />
-            </>
-          ) : (
+          {/* هر دو تب همیشه سوار می‌مانند تا با جابه‌جایی بین تب‌ها، متن و وضعیت مترجم پاک نشود */}
+          <div className={tab === "translate" ? undefined : "hidden"}>
+            <Translator notify={notify} openApiSignal={openApiSignal} />
+            <Features />
+          </div>
+          <div className={tab === "chat" ? undefined : "hidden"}>
             <Chat notify={notify} onSetupKey={goSetupKey} />
-          )}
+          </div>
         </main>
         <Footer />
 

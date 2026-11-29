@@ -34,8 +34,8 @@ export const dict = {
   hero_title_accent: { fa: "ترجمه", en: "in a blink" },
   hero_title_after: { fa: "کن", en: "" },
   hero_desc: {
-    fa: "فارسی به انگلیسی و بالعکس، به‌علاوه بیش از {n} زبان دیگر — رایگان، بدون ثبت‌نام، با تاریخچه و تلفظ صوتی.",
-    en: "Persian ↔ English plus {n}+ other languages — free, no sign-up, with history and text-to-speech.",
+    fa: "فارسی به انگلیسی و بالعکس، به‌علاوه {n} زبان دیگر — رایگان، بدون ثبت‌نام، با تاریخچه و تلفظ صوتی.",
+    en: "Persian ↔ English plus {n} other languages — free, no sign-up, with history and text-to-speech.",
   },
   hero_cta_start: { fa: "شروع ترجمه", en: "Start translating" },
 

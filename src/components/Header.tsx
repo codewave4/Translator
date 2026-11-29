@@ -104,7 +104,7 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
 
       {/* تب‌ها در موبایل */}
       <div className="mx-auto max-w-6xl px-4 pb-3 md:hidden sm:px-6">
-        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-pine-950/5 p-1 dark:bg-white/8">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-pine-950/5 p-1 dark:bg-white/8">
           {tabs.map((tb) => (
             <button
               key={tb.id}
@@ -121,6 +121,13 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
               {tb.label}
             </button>
           ))}
+          <a
+            href="#history"
+            onClick={() => onTab("translate")}
+            className="flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-black text-ink/60 transition dark:text-white/60"
+          >
+            {t("nav_history")}
+          </a>
         </div>
       </div>
     </header>

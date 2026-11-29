@@ -56,14 +56,20 @@ export const LANGUAGES: Lang[] = [
 export const isKnownLang = (code: string): boolean =>
   LANGUAGES.some((l) => l.code === code);
 
+/** نام زبان‌هایی که تشخیص خودکار برمی‌گرداند ولی در فهرست انتخاب نیستند (فقط برای نمایش) */
+const EXTRA_LANG_NAMES: Record<string, { fa: string; en: string; native: string }> = {
+  bn: { fa: "بنگالی", en: "Bengali", native: "বাংলা" },
+  tg: { fa: "تاجیکی", en: "Tajik", native: "Тоҷикӣ" },
+  ur: { fa: "اردو", en: "Urdu", native: "اردو" },
+  ps: { fa: "پشتو", en: "Pashto", native: "پښتو" },
+  ku: { fa: "کردی", en: "Kurdish", native: "Kurdî" },
+};
+
 export const langByCode = (code: string): Lang =>
-  LANGUAGES.find((l) => l.code === code) ?? {
-    code,
-    fa: code.toUpperCase(),
-    en: code.toUpperCase(),
-    native: code,
-    speech: code,
-  };
+  LANGUAGES.find((l) => l.code === code) ??
+  (EXTRA_LANG_NAMES[code]
+    ? { code, ...EXTRA_LANG_NAMES[code], speech: code }
+    : { code, fa: code.toUpperCase(), en: code.toUpperCase(), native: code, speech: code });
 
 const FA_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
 

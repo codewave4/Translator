@@ -566,6 +566,8 @@ export default function Translator({
   const [cmpSpeaking, setCmpSpeaking] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  /** بعد از بازگردانی از تاریخچه، ترجمهٔ خودکار نباید خروجیِ بازگردانده‌شده را بازنویسی کند */
+  const restoredRef = useRef(false);
   const cmpAbortRef = useRef<AbortController | null>(null);
   const recRef = useRef<any>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -647,7 +649,7 @@ export default function Translator({
   };
 
   const doTranslate = useCallback(
-    async (text?: string, s?: string, tg?: string) => {
+    async (text?: string, s?: string, tg?: string, saveHist = true) => {
       const value = (text ?? input).trim();
       if (!value) {
         setOutput("");
@@ -725,7 +727,8 @@ export default function Translator({
         setStats(recordTranslation(value.length));
 
         const histSrc = isKnownLang(res.detected) ? res.detected : "auto";
-        addToHistory(value, res.text, histSrc, target, res.engine);
+        // ترجمهٔ خودکارِ وسط تایپ در تاریخچه ذخیره نمی‌شود؛ فقط ترجمهٔ صریح کاربر
+        if (saveHist) addToHistory(value, res.text, histSrc, target, res.engine);
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
         if (e instanceof ProviderError) {
@@ -750,6 +753,10 @@ export default function Translator({
 
   // auto translate (debounced)
   useEffect(() => {
+    if (restoredRef.current) {
+      restoredRef.current = false;
+      return;
+    }
     if (!auto) return;
     if (!input.trim()) {
       setOutput("");
@@ -759,7 +766,7 @@ export default function Translator({
       return;
     }
     const tm = setTimeout(() => {
-      void doTranslate();
+      void doTranslate(undefined, undefined, undefined, false);
     }, 900);
     return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1041,10 +1048,22 @@ export default function Translator({
   const restore = (item: HistoryItem) => {
     stopSpeak();
     setSpeaking(null);
+    // ترجمهٔ ذخیره‌شده همان لحظه نمایش داده می‌شود؛ درخواست تازه‌ای فرستاده نمی‌شود
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    restoredRef.current = true;
     setSrc(item.src);
     setTgt(item.tgt);
     setInput(item.sourceText);
-    void doTranslate(item.sourceText, item.src, item.tgt);
+    setOutput(item.translatedText);
+    setUsedEngine(null);
+    setDetected("");
+    setAlternatives([]);
+    setDict(undefined);
+    setDictOpen(false);
+    setCmpRuns({});
+    setCmpOpen(false);
     document.getElementById("translator")?.scrollIntoView({ behavior: "smooth" });
   };
 

@@ -147,7 +147,7 @@ export default function App() {
                 transition={{ duration: 0.55, delay: 0.16 }}
                 className="mx-auto mt-3 hidden max-w-2xl text-[15px] leading-8 text-ink/60 sm:block sm:text-base dark:text-white/60"
               >
-                {t("hero_desc", { n: n(20) })}
+                {t("hero_desc", { n: n(LANGUAGES.length - 2) })}
               </motion.p>
               <motion.div
                 initial={{ opacity: 0, y: 22 }}

@@ -180,7 +180,7 @@ export default function App() {
             <Features />
           </div>
           <div className={tab === "chat" ? undefined : "hidden"}>
-            <Chat notify={notify} onSetupKey={goSetupKey} />
+            <Chat notify={notify} onSetupKey={goSetupKey} active={tab === "chat"} />
           </div>
         </main>
         <Footer />

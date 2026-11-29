@@ -118,6 +118,27 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     }, 800);
   }, [msgs]);
 
+  // موقع بسته‌شدن یا پس‌زمینه‌رفتن صفحه، ذخیرهٔ معوق همان لحظه انجام می‌شود تا تهِ جواب از دست نرود
+  useEffect(() => {
+    const flush = () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      saveChat(msgsRef.current);
+    };
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVis);
+      flush();
+    };
+  }, []);
+
   // اسکرول خودکار به آخرین پیام
   useEffect(() => {
     const el = listRef.current;

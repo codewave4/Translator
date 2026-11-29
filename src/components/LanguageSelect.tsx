@@ -27,6 +27,16 @@ export default function LanguageSelect({ value, onChange, allowAuto, align = "st
     return () => document.removeEventListener("mousedown", fn);
   }, []);
 
+  // بستن منو با دکمهٔ Escape
+  useEffect(() => {
+    if (!open) return;
+    const fn = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", fn);
+    return () => document.removeEventListener("keydown", fn);
+  }, [open ]);
+
   const current =
     value === "auto" ? null : LANGUAGES.find((l) => l.code === value);
 
@@ -97,6 +107,7 @@ export default function LanguageSelect({ value, onChange, allowAuto, align = "st
                 <Search className="h-4 w-4 shrink-0 text-ink/40 dark:text-white/40" />
                 <input
                   value={q}
+                  autoFocus
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={t("search_lang")}
                   className="w-full bg-transparent text-base font-medium text-ink outline-none placeholder:text-ink/35 dark:text-white dark:placeholder:text-white/35"

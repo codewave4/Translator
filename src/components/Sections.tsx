@@ -4,7 +4,7 @@ import { GithubIcon, TelegramIcon } from "./icons";
 import { useI18n } from "../lib/i18n";
 
 /* لینک‌های شبکه‌های اجتماعی پایین صفحه */
-export const GITHUB_URL = "https://github.com/codewave4/Translator";
+export const GITHUB_URL = "https://github.com/bytex95/Translator";
 export const TELEGRAM_URL = "https://t.me/DeepRed_Code";
 
 export function Features() {
@@ -70,7 +70,7 @@ export function Footer() {
               href={GITHUB_URL}
               target="_blank"
               rel="noopener noreferrer"
-              title="GitHub — codewave4/Translator"
+              title="GitHub — bytex95/Translator"
               aria-label="GitHub"
               className="grid h-11 w-11 place-items-center rounded-2xl bg-pine-950 text-white shadow-md ring-1 ring-white/10 transition hover:-translate-y-1 hover:bg-black hover:shadow-lg dark:bg-white/10 dark:hover:bg-white dark:hover:text-pine-950"
             >

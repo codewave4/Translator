@@ -63,6 +63,11 @@
     background: var(--color-clay-500);
     color: #fff;
   }
+  /* فوکوس صفحه‌کلید باید دیده شود؛ عناصری که خودشان سبک فوکوس دارند (مثل ورودی‌ها) در لایهٔ utilities برنده‌اند */
+  :focus-visible {
+    outline: 2px solid var(--color-clay-500);
+    outline-offset: 2px;
+  }
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;

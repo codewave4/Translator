@@ -14,8 +14,6 @@ export const dict = {
   doc_title: { fa: "مترجم متن | ترجمه فارسی به انگلیسی و بالعکس", en: "Text Translator | Persian ↔ English & 20+ languages" },
   brand: { fa: "مترجم متن", en: "Text Translator" },
   tagline: { fa: "رایگان • بدون ثبت‌نام • متن‌باز", en: "Free • No sign-up • Open source" },
-  copy: { fa: "کپی", en: "Copy" },
-  copied: { fa: "کپی شد", en: "Copied" },
   save: { fa: "ذخیره", en: "Save" },
   delete: { fa: "حذف", en: "Delete" },
   lang_switch: { fa: "Switch to English", en: "تغییر به فارسی" },
@@ -106,8 +104,6 @@ export const dict = {
   tone_via: { fa: "لحن {tone}", en: "{tone} tone" },
 
   /* ---------- کلید اختصاصی (مدل‌های هوش مصنوعی) ---------- */
-  api_title: { fa: "کلید اختصاصی", en: "Your API key" },
-  api_desc_off: { fa: "OpenAI، Gemini، Groq و…", en: "OpenAI, Gemini, Groq…" },
   api_desc_on: { fa: "{provider} • {model}", en: "{provider} • {model}" },
   api_panel_title: { fa: "ترجمه با مدل‌های هوش مصنوعی", en: "Translate with AI models" },
   api_panel_desc: {
@@ -124,8 +120,6 @@ export const dict = {
   api_get_key: { fa: "کلید از کجا بگیرم؟", en: "Get a key" },
   api_free: { fa: "رایگان", en: "Free" },
   api_paid: { fa: "پولی", en: "Paid" },
-  api_model: { fa: "مدل", en: "Model" },
-  api_custom_model: { fa: "نام مدل دلخواه…", en: "Custom model name…" },
   api_test: { fa: "تست اتصال", en: "Test connection" },
   api_testing: { fa: "در حال تست…", en: "Testing…" },
   api_save: { fa: "ذخیره و استفاده", en: "Save & use" },
@@ -143,7 +137,6 @@ export const dict = {
   api_models_search: { fa: "جست‌وجوی مدل…", en: "Search models…" },
   api_models_none: { fa: "مدلی پیدا نشد", en: "No models found" },
   api_recommended: { fa: "پیشنهادی", en: "Recommended" },
-  api_selected: { fa: "انتخاب‌شده", en: "Selected" },
   api_show_all: { fa: "نمایش همه ({n})", en: "Show all ({n})" },
   api_show_less: { fa: "نمایش کمتر", en: "Show less" },
   api_free_only: { fa: "فقط رایگان", en: "Free only" },
@@ -173,6 +166,7 @@ export const dict = {
   n_api_model: { fa: "این مدل پیدا نشد؛ مدل دیگری انتخاب کن", en: "Model not found; pick another model" },
   n_api_network: { fa: "به {provider} دسترسی نیست (اینترنت، تحریم یا VPN را بررسی کن)", en: "Can't reach {provider} (check internet, region or VPN)" },
   n_api_generic: { fa: "{provider} پاسخ معتبری نداد؛ دوباره تلاش کن", en: "{provider} returned an invalid response; try again" },
+  n_api_balance: { fa: "اعتبار این کلید تمام شده؛ کلید را شارژ کن یا کلید دیگری بگذار", en: "This key is out of credit; top it up or use another key" },
   n_fallback_custom: { fa: "{provider} پاسخ نداد؛ با گوگل ترجمه می‌شود", en: "{provider} didn't respond; falling back to Google" },
 
   /* ---------- چت با هوش مصنوعی ---------- */
@@ -187,7 +181,7 @@ export const dict = {
   chat_setup_btn: { fa: "تنظیم کلید در مترجم", en: "Set up key in translator" },
   chat_empty_title: { fa: "سلام! چطور می‌تونم کمکت کنم؟", en: "Hi! How can I help you today?" },
   chat_empty_desc: { fa: "هر سؤالی داری بپرس؛ فارسی یا انگلیسی. مکالمه فقط در مرورگر خودت ذخیره می‌شود.", en: "Ask anything, in any language. The conversation is stored only in your browser." },
-  chat_placeholder: { fa: "پیامت را بنویس… (Enter = ارسال، Shift+Enter = خط جدید)", en: "Type a message… (Enter = send, Shift+Enter = new line)" },
+  chat_placeholder: { fa: "پیامت را بنویس… (Ctrl+Enter = ارسال، Enter = خط جدید)", en: "Type a message… (Ctrl+Enter = send, Enter = new line)" },
   chat_send: { fa: "ارسال", en: "Send" },
   chat_stop: { fa: "توقف", en: "Stop" },
   chat_thinking: { fa: "در حال فکر کردن…", en: "Thinking…" },
@@ -216,6 +210,7 @@ export const dict = {
   pdf_page: { fa: "صفحه {a} از {b}", en: "Page {a} of {b}" },
   n_pdf_done: { fa: "فایل PDF ترجمه دانلود شد", en: "Translation PDF downloaded" },
   n_pdf_err: { fa: "ساخت PDF ناموفق بود؛ دوباره تلاش کن", en: "Couldn't create the PDF; please try again" },
+  n_pdf_stale: { fa: "متن عوض شده است؛ اول دوباره ترجمه کن، بعد PDF بگیر", en: "The text has changed; translate again before exporting the PDF" },
 
   /* ---------- اعلان‌ها ---------- */
   n_target_changed: { fa: "زبان مقصد خودکار به «{lang}» تغییر کرد", en: "Target language switched to “{lang}”" },
@@ -225,8 +220,15 @@ export const dict = {
   n_network: { fa: "اتصال اینترنت را بررسی کن یا موتور ترجمه را عوض کن", en: "Check your internet connection or switch the engine" },
   n_generic: { fa: "خطایی رخ داد؛ دوباره تلاش کن یا موتور ترجمه را عوض کن", en: "Something went wrong; try again or switch the engine" },
   n_no_stt: { fa: "مرورگر شما از ورودی صوتی پشتیبانی نمی‌کند (پیشنهاد: کروم)", en: "Your browser doesn't support voice input (try Chrome)" },
+  n_no_tts: { fa: "این مرورگر یا دستگاه خروجی صدا ندارد", en: "This browser or device has no speech output" },
+  n_stt_denied: { fa: "دسترسی میکروفون داده نشد", en: "Microphone access was denied" },
+  n_stt_nospeech: { fa: "صدایی شنیده نشد؛ دوباره تلاش کن", en: "No speech was heard; try again" },
+  n_stt_nomic: { fa: "میکروفونی پیدا نشد", en: "No microphone was found" },
+  n_stt_error: { fa: "ورودی صوتی با خطا مواجه شد", en: "Voice input failed" },
   n_listening: { fa: "در حال گوش دادن... صحبت کن", en: "Listening... speak now" },
   n_copied: { fa: "متن کپی شد", en: "Copied to clipboard" },
+  n_copy_failed: { fa: "کپی کردن ممکن نشد؛ متن را دستی انتخاب و کپی کن", en: "Couldn't copy; select the text and copy it manually" },
+  storage_error: { fa: "ذخیره‌سازی روی این دستگاه کار نمی‌کند؛ تاریخچه و تنظیمات بعد از بستن صفحه نمی‌مانند", en: "Saving isn't working on this device; history and settings won't persist after closing the page" },
   n_clip_empty: { fa: "کلیپ‌بورد خالی است", en: "Clipboard is empty" },
   n_clip_denied: { fa: "مرورگر اجازه دسترسی به کلیپ‌بورد نداد", en: "Clipboard access was denied" },
   n_email_invalid: { fa: "ایمیل معتبر وارد کن", en: "Enter a valid email" },
@@ -256,10 +258,10 @@ export const dict = {
   favorite: { fa: "علاقه‌مندی", en: "Favorite" },
 
   /* ---------- ویژگی‌ها ---------- */
-  f1_title: { fa: "دو موتور ترجمه: گوگل و MyMemory", en: "Two engines: Google & MyMemory" },
+  f1_title: { fa: "موتورهای ترجمه: گوگل، MyMemory و هوش مصنوعی", en: "Translation engines: Google, MyMemory & AI" },
   f1_desc: {
-    fa: "بین موتور گوگل (کیفیت بالا) و MyMemory انتخاب کن، یا حالت خودکار را بگذار تا اگر یکی جواب نداد، دیگری ترجمه کند. متن‌های طولانی هم خودکار تکه‌تکه ترجمه می‌شوند.",
-    en: "Pick Google (high quality) or MyMemory, or use Auto so one takes over if the other fails. Long texts are split and translated automatically.",
+    fa: "بین موتور گوگل (کیفیت بالا)، MyMemory یا مدل‌های هوش مصنوعی با کلید خودت انتخاب کن، یا حالت خودکار را بگذار تا اگر یکی جواب نداد، دیگری ترجمه کند. متن‌های طولانی هم خودکار تکه‌تکه ترجمه می‌شوند.",
+    en: "Pick Google (high quality), MyMemory, or AI models with your own key — or use Auto so one takes over if the other fails. Long texts are split and translated automatically.",
   },
   f2_title: { fa: "حریم خصوصی تو دست خودته", en: "Your privacy, your control" },
   f2_desc: {
@@ -268,8 +270,8 @@ export const dict = {
   },
   f3_title: { fa: "ترجمه با هوش مصنوعی، با کلید خودت", en: "AI translation with your own key" },
   f3_desc: {
-    fa: "کلید API سرویس‌هایی مثل Gemini، OpenAI یا Groq را وارد کن تا با مدل انتخابی‌ات ترجمه‌ای روان‌تر و طبیعی‌تر بگیری. کلید فقط در مرورگر خودت می‌ماند.",
-    en: "Add an API key from Gemini, OpenAI, Groq and more to get smoother, more natural translations from the model you choose. The key never leaves your browser.",
+    fa: "کلید API سرویس‌هایی مثل Gemini، OpenAI یا Groq را وارد کن تا با مدل انتخابی‌ات ترجمه‌ای روان‌تر و طبیعی‌تر بگیری. کلید فقط در مرورگر خودت ذخیره می‌شود و درخواست‌ها مستقیم از مرورگر تو به همان سرویس می‌روند؛ هیچ سرور واسطه‌ای وجود ندارد.",
+    en: "Add an API key from Gemini, OpenAI, Groq and more to get smoother, more natural translations from the model you choose. The key is stored only in your browser and requests go straight from your browser to that service — there is no middle server.",
   },
 
   /* ---------- فوتر ---------- */

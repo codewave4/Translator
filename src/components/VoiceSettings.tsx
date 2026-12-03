@@ -54,7 +54,7 @@ export default function VoiceSettings({
 
   const sample = (sampleText.trim() || langName).slice(0, 140);
 
-  const test = (key: string, voiceURI?: string) => {
+  const test = (key: string, voiceURI?: string, forceAuto = false) => {
     if (testing) {
       stopSpeak();
       setTesting(null);
@@ -64,6 +64,8 @@ export default function VoiceSettings({
     speak(sample, speechLang, () => setTesting(null), {
       rate,
       ...(voiceURI ? { voiceURI } : {}),
+      // تست ردیف «خودکار» باید انتخاب واقعیِ خودکار را پخش کند، نه صدای ذخیره‌شده را
+      ...(forceAuto ? { forceAuto: true } : {}),
     });
   };
 
@@ -99,12 +101,12 @@ export default function VoiceSettings({
     </span>
   );
 
-  const testBtn = (key: string, voiceURI?: string) => (
+  const testBtn = (key: string, voiceURI?: string, forceAuto = false) => (
     <button
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        test(key, voiceURI);
+        test(key, voiceURI, forceAuto);
       }}
       title={t("voice_test")}
       aria-label={t("voice_test")}
@@ -179,7 +181,7 @@ export default function VoiceSettings({
                 </span>
               </span>
             </button>
-            {testBtn("auto")}
+            {testBtn("auto", undefined, true)}
           </div>
 
           {voices === null && (

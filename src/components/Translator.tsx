@@ -29,6 +29,7 @@ import {
 import LanguageSelect from "./LanguageSelect";
 import HistoryPanel from "./HistoryPanel";
 import ApiKeyPanel, { providerErrorMessage } from "./ApiKeyPanel";
+import VoiceSettings from "./VoiceSettings";
 import {
   ProviderError,
   TONES,
@@ -882,7 +883,57 @@ export default function Translator({
     }
   };
 
+  const [voiceSheet, setVoiceSheet] = useState<{
+    speech: string;
+    name: string;
+    sample: string;
+  } | null>(null);
+  const pressRef = useRef<{ timer: number | null; fired: boolean }>({
+    timer: null,
+    fired: false,
+  });
+  const clearPress = () => {
+    if (pressRef.current.timer !== null) {
+      window.clearTimeout(pressRef.current.timer);
+      pressRef.current.timer = null;
+    }
+  };
+  /** نگه‌داشتن دکمهٔ بلندگو، تنظیمات صدای همان زبان را باز می‌کند */
+  const longPressProps = (open: () => void) => ({
+    onPointerDown: () => {
+      pressRef.current.fired = false;
+      clearPress();
+      pressRef.current.timer = window.setTimeout(() => {
+        pressRef.current.fired = true;
+        open();
+      }, 550);
+    },
+    onPointerUp: clearPress,
+    onPointerLeave: clearPress,
+    onPointerCancel: clearPress,
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+  });
+  const openVoiceSettings = (which: "src" | "tgt") => {
+    const text = which === "src" ? input : output;
+    if (!text.trim()) return;
+    const code =
+      which === "src"
+        ? src === "auto"
+          ? detected || detectLang(text)
+          : src
+        : tgt;
+    setVoiceSheet({
+      speech: langByCode(code).speech,
+      name: ln(code),
+      sample: text,
+    });
+  };
+
   const toggleSpeak = (which: "src" | "tgt") => {
+    if (pressRef.current.fired) {
+      pressRef.current.fired = false;
+      return;
+    }
     if (speaking === which) {
       stopSpeak();
       setSpeaking(null);
@@ -1347,6 +1398,7 @@ export default function Translator({
                 </button>
                 <button
                   onClick={() => toggleSpeak("src")}
+                  {...longPressProps(() => openVoiceSettings("src"))}
                   disabled={!input.trim()}
                   title={t("btn_speak_src")}
                   aria-label={t("btn_speak_src")}
@@ -1423,6 +1475,7 @@ export default function Translator({
                 </button>
                 <button
                   onClick={() => toggleSpeak("tgt")}
+                  {...longPressProps(() => openVoiceSettings("tgt"))}
                   disabled={!output.trim()}
                   title={t("btn_speak_tgt")}
                   aria-label={t("btn_speak_tgt")}
@@ -1692,6 +1745,18 @@ export default function Translator({
         onClear={clearHistory}
         notify={notify}
       />
+
+      <AnimatePresence>
+        {voiceSheet && (
+          <VoiceSettings
+            key="voice-settings"
+            speechLang={voiceSheet.speech}
+            langName={voiceSheet.name}
+            sampleText={voiceSheet.sample}
+            onClose={() => setVoiceSheet(null)}
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }

@@ -7,10 +7,13 @@
 
 import {
   ProviderError,
+  combineSignals,
   hasActiveKey,
   providerTranslate,
+  timeoutSignalMs,
   type ApiSettings,
 } from "./providers";
+import { readLS, writeLS } from "./storage";
 
 export type UiLangCode = "fa" | "en";
 
@@ -189,32 +192,82 @@ function detectLatinLang(words: string[]): string | null {
   return best;
 }
 
+const FA_STOP = new Set([
+  "است", "را", "که", "این", "من", "هستم", "با", "از", "به", "در", "برای", "دارم",
+  "تو", "او", "ما", "شما", "یک", "چه", "هم", "اگر", "اما", "چون", "وقتی", "خیلی",
+  "باید", "خواهد", "کرد", "شد", "بود", "می‌شود", "نمی‌شود", "هست", "نیست", "آن", "ها",
+]);
+const AR_STOP = new Set([
+  "الذي", "التي", "هذا", "هذه", "ذلك", "في", "كان", "إن", "أن", "على", "إلى",
+  "لا", "هو", "هي", "عند", "بعد", "قبل", "بين", "غير", "كل", "حتى", "لم", "لن",
+  "قد", "لقد", "مع", "عن", "يكون", "لأن", "أو", "ثم",
+]);
+
 export function detectLang(text: string): string {
   const t = text.trim();
   if (!t) return "en";
-  if (/[\u3040-\u30FF\u31F0-\u31FF]/.test(t)) return "ja"; // kana
-  if (/[\uAC00-\uD7AF]/.test(t)) return "ko"; // hangul
-  if (/[\u4E00-\u9FFF]/.test(t)) return "zh"; // cjk
-  if (/[\u0980-\u09FF]/.test(t)) return "bn"; // bengali
-  if (/[\u0400-\u04FF]/.test(t)) {
-    // تاجیکی (қ ғ ҳ ҷ ӣ ӯ) و اوکراینی (і ї є ґ) پیش از روسی عمومی
-    if (/[қғҳҷӣӯҚҒҲҶӢӮ]/.test(t)) return "tg";
-    if (/[іїєґІЇЄҐ]/.test(t)) return "uk";
-    return "ru"; // cyrillic
+  // سهم هر خط شمرده می‌شود و خطِ غالب برنده است، نه اولین نویسهٔ خاص در متن
+  let kana = 0, hangul = 0, cjk = 0, bengali = 0, hebrew = 0, cyr = 0, deva = 0, thai = 0, arab = 0, latin = 0;
+  let tgM = 0, ukM = 0, faM = 0, arM = 0, urM = 0, psM = 0, kuM = 0;
+  for (const ch of t) {
+    const c = ch.codePointAt(0) ?? 0;
+    const low = ch.toLowerCase();
+    if (c >= 0x3040 && c <= 0x31ff) kana++;
+    else if (c >= 0xac00 && c <= 0xd7af) hangul++;
+    else if (c >= 0x4e00 && c <= 0x9fff) cjk++;
+    else if (c >= 0x0980 && c <= 0x09ff) bengali++;
+    else if (c >= 0x0590 && c <= 0x05ff) hebrew++;
+    else if (c >= 0x0400 && c <= 0x04ff) {
+      cyr++;
+      if ("қғҳҷӣӯ".includes(low)) tgM++;
+      if ("іїєґ".includes(low)) ukM++;
+    } else if (c >= 0x0900 && c <= 0x097f) deva++;
+    else if (c >= 0x0e00 && c <= 0x0e7f) thai++;
+    else if (ch === "\u200c") {
+      // نیم‌فاصله نشانهٔ قوی فارسی است
+      arab++;
+      faM += 2;
+    } else if (c >= 0x0600 && c <= 0x06ff) {
+      arab++;
+      if ("گچپژ".includes(ch)) faM += 3;
+      else if (ch === "\u06cc" || ch === "\u06a9") faM += 2; // ی و ک فارسی
+      else if (ch === "\u064a" || ch === "\u0643" || ch === "\u0629") arM += 2; // ي ك ة عربی
+      if ("ٹڈڑںھے".includes(ch)) urM += 3;
+      if ("ځڅډړږښګڼېۍ".includes(ch)) psM += 3;
+      if ("ێڕڵۇۆ".includes(ch)) kuM += 3;
+    } else if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || (c >= 0xc0 && c <= 0x24f)) latin++;
   }
-  if (/[\u0900-\u097F]/.test(t)) return "hi"; // devanagari
-  if (/[\u0E00-\u0E7F]/.test(t)) return "th"; // thai
-  if (/[\u0600-\u06FF]/.test(t)) {
-    // اردو (ٹ ڈ ڑ ں ھ ے)، پشتو (ځ څ ډ ړ ږ ښ ګ ڼ ې ۍ)، کردی سورانی (ێ ڕ ڵ ۇ ۆ)
-    if (/[ٹڈڑںھےۓ]/.test(t)) return "ur";
-    if (/[ځڅډړږښګڼېۍ]/.test(t)) return "ps";
-    if (/[ێڕڵۇۆ]/.test(t)) return "ku";
-    // حروف مخصوص فارسی (گ چ پ ژ) + ی و ک فارسی + نیم‌فاصله
-    return /[گچپژ\u06CC\u06A9\u200C]/.test(t) ? "fa" : "ar";
+  const total = kana + hangul + cjk + bengali + hebrew + cyr + deva + thai + arab + latin;
+  if (!total) return "en";
+  // ژاپنی: کانا سهم معناداری از بلوک CJK دارد و آن بلوک غالب است؛ یک کانای تنها در متن چینی ژاپنی‌اش نمی‌کند
+  if (kana > 0 && kana / (kana + cjk) >= 0.15 && (kana + cjk) / total >= 0.3) return "ja";
+  const scores: [string, number][] = [
+    ["zh", cjk], ["ko", hangul], ["bn", bengali], ["he", hebrew],
+    ["hi", deva], ["th", thai], ["en", latin],
+  ];
+  if (cyr > 0) scores.push([tgM >= 2 ? "tg" : ukM >= 2 ? "uk" : "ru", cyr]);
+  if (arab > 0) {
+    // فارسی/عربی با نسبت نشانه‌ها و واژه‌های پرتکرار جدا می‌شوند، نه با یک نویسهٔ تنها؛
+    // بدون شاهد مثبتِ عربی، پیش‌فرض فارسی است (زبان اصلی این اپ)
+    const words = t.split(/[\s،؛؟!.,:«»()\[\]{}]+/).filter(Boolean);
+    let faW = 0, arW = 0;
+    for (const w of words) {
+      if (FA_STOP.has(w)) faW++;
+      if (AR_STOP.has(w)) arW++;
+    }
+    let lang = "fa";
+    if (urM >= 3 && urM >= psM && urM >= kuM) lang = "ur";
+    else if (psM >= 3 && psM >= kuM) lang = "ps";
+    else if (kuM >= 3) lang = "ku";
+    else if (arM + arW * 4 > faM + faW * 4) lang = "ar";
+    scores.push([lang, arab]);
   }
-  // لاتین: فرانسوی/آلمانی/اسپانیایی و… با واژه‌های پرتکرار، وگرنه انگلیسی
-  const latin = detectLatinLang(t.toLowerCase().match(/[\p{L}]+/gu) ?? []);
-  return latin ?? "en";
+  scores.sort((a, b) => b[1] - a[1]);
+  if (scores[0][0] === "en") {
+    // لاتین: فرانسوی/آلمانی/اسپانیایی و… با واژه‌های پرتکرار، وگرنه انگلیسی
+    return detectLatinLang(t.toLowerCase().match(/[\p{L}]+/gu) ?? []) ?? "en";
+  }
+  return scores[0][0];
 }
 
 /* ---------------- تکه‌تکه کردن متن‌های طولانی ---------------- */
@@ -274,8 +327,8 @@ const FETCH_TIMEOUT_MS = 12000;
 const RETRY_DELAY_MS = 800;
 
 function timeoutSignal(signal?: AbortSignal): AbortSignal {
-  const t = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, t]) : t;
+  const t = timeoutSignalMs(FETCH_TIMEOUT_MS);
+  return signal ? combineSignals([signal, t]) : t;
 }
 
 async function fetchWithRetry(url: string, signal?: AbortSignal): Promise<Response> {
@@ -285,6 +338,8 @@ async function fetchWithRetry(url: string, signal?: AbortSignal): Promise<Respon
       return await fetch(url, { signal: timeoutSignal(signal) });
     } catch (e) {
       if (isAbort(e)) throw e;
+      // پایان مهلت زمانی خطای شبکه نیست؛ تلاش دوباره فقط همان را تکرار می‌کند
+      if ((e as Error)?.name === "TimeoutError") throw e;
       lastErr = e;
       if (attempt === 0) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
     }
@@ -459,12 +514,16 @@ async function googlePrimary(
 
   const alternatives: string[] = [];
   try {
+    // پاسخ‌های چندبخشی هم جایگزین دارند؛ از همهٔ بخش‌ها جمع و یکتا می‌شوند
     const alts = data[5];
-    if (Array.isArray(alts) && alts.length === 1) {
-      const list = (alts[0] as unknown[])?.[2];
-      if (Array.isArray(list)) {
+    if (Array.isArray(alts)) {
+      for (const seg of alts) {
+        const list = (seg as unknown[])?.[2];
+        if (!Array.isArray(list)) continue;
         for (const a of list) {
-          if (Array.isArray(a) && typeof a[0] === "string") alternatives.push(a[0]);
+          if (Array.isArray(a) && typeof a[0] === "string" && a[0].trim() && !alternatives.includes(a[0])) {
+            alternatives.push(a[0]);
+          }
         }
       }
     }
@@ -607,8 +666,11 @@ async function runEngine(
   tgt: string,
   opts: TranslateOptions
 ): Promise<TranslateResult> {
+  // متن‌های غیرلاتین در URL چند برابر جا می‌گیرند؛ برای گوگل تکه‌ها کوچک‌تر می‌شوند
+  const nonLatin = (text.match(/[^\u0000-\u00FF]/g) || []).length;
+  const googleChunk = nonLatin > text.length * 0.3 ? 400 : GOOGLE_CHUNK;
   const chunkSize =
-    engine === "google" ? GOOGLE_CHUNK : engine === "custom" ? CUSTOM_CHUNK : MYMEMORY_CHUNK;
+    engine === "google" ? googleChunk : engine === "custom" ? CUSTOM_CHUNK : MYMEMORY_CHUNK;
   const parts = chunkText(text, chunkSize);
   const total = parts.filter((p) => !/^\n+$/.test(p)).length || 1;
   opts.onProgress?.(0, total);
@@ -734,14 +796,10 @@ export function getVoicePref(prefix: string): VoicePref {
 }
 
 export function saveVoicePref(prefix: string, pref: VoicePref): void {
-  try {
-    const all = loadVoicePrefs();
-    const key = prefix.toLowerCase();
-    all[key] = { ...all[key], ...pref };
-    localStorage.setItem(VOICE_PREF_KEY, JSON.stringify(all));
-  } catch {
-    /* storage unavailable */
-  }
+  const all = loadVoicePrefs();
+  const key = prefix.toLowerCase();
+  all[key] = { ...all[key], ...pref };
+  writeLS(VOICE_PREF_KEY, JSON.stringify(all));
 }
 
 let voicesCache: SpeechSynthesisVoice[] = [];
@@ -798,10 +856,44 @@ function filterVoices(
   });
 }
 
+/** یک چرخهٔ دیگرِ voiceschanged (با سقف) — برای دستگاه‌هایی که صداها دیر کامل می‌شوند */
+function waitMoreVoices(ms = 700): Promise<SpeechSynthesisVoice[]> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      try {
+        const v = window.speechSynthesis.getVoices();
+        if (v.length) voicesCache = v;
+      } catch {
+        /* noop */
+      }
+      resolve(voicesCache);
+    };
+    try {
+      window.speechSynthesis.addEventListener?.("voiceschanged", finish);
+      window.setTimeout(finish, ms);
+    } catch {
+      finish();
+    }
+  });
+}
+
+/**
+ * فهرست صداها برای یک زبان؛ اگر فهرستِ اول برای این زبان صدایی ندارد،
+ * یک چرخهٔ دیگر هم صبر می‌کند تا صدای درست به‌جای صدای پیش‌فرض انتخاب شود.
+ */
+async function voicesForLang(speechLang: string): Promise<SpeechSynthesisVoice[]> {
+  const first = await ensureVoices();
+  if (filterVoices(speechLang, first).length) return first;
+  return waitMoreVoices();
+}
+
 export async function listVoicesFor(
   speechLang: string
 ): Promise<SpeechSynthesisVoice[]> {
-  return filterVoices(speechLang, await ensureVoices());
+  return filterVoices(speechLang, await voicesForLang(speechLang));
 }
 
 function voiceScore(v: SpeechSynthesisVoice, full: string): number {
@@ -818,11 +910,12 @@ function voiceScore(v: SpeechSynthesisVoice, full: string): number {
 
 function pickVoice(
   speechLang: string,
-  voices: SpeechSynthesisVoice[]
+  voices: SpeechSynthesisVoice[],
+  skipPref = false
 ): SpeechSynthesisVoice | undefined {
   const list = filterVoices(speechLang, voices);
   if (!list.length) return undefined;
-  const pref = getVoicePref(speechLang.slice(0, 2));
+  const pref = skipPref ? {} : getVoicePref(speechLang.slice(0, 2));
   if (pref.voiceURI) {
     const hit = list.find((v) => v.voiceURI === pref.voiceURI);
     if (hit) return hit;
@@ -866,6 +959,8 @@ function chunkForSpeech(text: string, max = 180): string[] {
 export interface SpeakOpts {
   voiceURI?: string;
   rate?: number;
+  /** انتخاب کاملاً خودکار: صدای ذخیره‌شده نادیده گرفته می‌شود (تست ردیف «خودکار») */
+  forceAuto?: boolean;
 }
 
 let activeSpeech: { finish: () => void } | null = null;
@@ -883,6 +978,15 @@ export function stopSpeak() {
   }
 }
 
+/** آیا این مرورگر/دستگاه اصلاً خروجی صدا (TTS) دارد؟ */
+export function canSpeak(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window &&
+    typeof SpeechSynthesisUtterance !== "undefined"
+  );
+}
+
 export function speak(
   text: string,
   speechLang: string,
@@ -891,16 +995,21 @@ export function speak(
 ) {
   stopSpeak();
   const state = { done: false };
+  let keepAlive: number | null = null;
   const handle = {
     finish: () => {
       if (state.done) return;
       state.done = true;
+      if (keepAlive !== null) {
+        window.clearInterval(keepAlive);
+        keepAlive = null;
+      }
       if (activeSpeech === handle) activeSpeech = null;
       onEnd?.();
     },
   };
   activeSpeech = handle;
-  void ensureVoices()
+  void voicesForLang(speechLang)
     .then((voices) => {
       if (state.done) return;
       const chunks = chunkForSpeech(text);
@@ -911,8 +1020,17 @@ export function speak(
       const pref = getVoicePref(speechLang.slice(0, 2));
       const voice = opts?.voiceURI
         ? voices.find((v) => v.voiceURI === opts.voiceURI)
-        : pickVoice(speechLang, voices);
+        : pickVoice(speechLang, voices, opts?.forceAuto);
       const rate = opts?.rate ?? pref.rate ?? 1;
+      // کروم پخش‌های طولانی را وسط کار بی‌صدا متوقف می‌کند؛ resume دوره‌ای زنده نگهش می‌دارد
+      keepAlive = window.setInterval(() => {
+        try {
+          const ss = window.speechSynthesis;
+          if (ss.speaking && !ss.paused) ss.resume();
+        } catch {
+          /* noop */
+        }
+      }, 10000);
       let i = 0;
       const next = () => {
         if (state.done) return;
@@ -961,21 +1079,40 @@ export interface HistoryItem {
 const HKEY = "salam-tr-history-v1";
 const SKEY = "salam-tr-stats-v1";
 
+/** سقف تاریخچه: حداکثر ۲۰ رکورد عادی؛ علاقه‌مندی‌ها همیشه می‌مانند و ساکت حذف نمی‌شوند */
+export function capHistory(list: HistoryItem[]): HistoryItem[] {
+  let normal = 0;
+  return list.filter((it) => {
+    if (it.fav) return true;
+    normal += 1;
+    return normal <= 20;
+  });
+}
+
 export function loadHistory(): HistoryItem[] {
   try {
-    const v = JSON.parse(localStorage.getItem(HKEY) ?? "[]");
-    return Array.isArray(v) ? v.slice(0, 20) : [];
+    const v = JSON.parse(readLS(HKEY) ?? "[]") as unknown;
+    if (!Array.isArray(v)) return [];
+    // رکورد خراب/دست‌کاری‌شده دور ریخته می‌شود تا کل پنل سفید نشود
+    const valid = v.filter(
+      (it): it is HistoryItem =>
+        !!it &&
+        typeof it === "object" &&
+        typeof (it as HistoryItem).id === "string" &&
+        typeof (it as HistoryItem).src === "string" &&
+        typeof (it as HistoryItem).tgt === "string" &&
+        typeof (it as HistoryItem).sourceText === "string" &&
+        typeof (it as HistoryItem).translatedText === "string" &&
+        typeof (it as HistoryItem).time === "number"
+    );
+    return capHistory(valid);
   } catch {
     return [];
   }
 }
 
 export function saveHistory(items: HistoryItem[]) {
-  try {
-    localStorage.setItem(HKEY, JSON.stringify(items.slice(0, 20)));
-  } catch {
-    /* noop */
-  }
+  writeLS(HKEY, JSON.stringify(capHistory(items)));
 }
 
 export interface Stats {
@@ -985,10 +1122,16 @@ export interface Stats {
   dayCount: number;
 }
 
+/** روزِ تقویمیِ محلی کاربر (نه UTC) برای شمارندهٔ «امروز» */
+function localDay(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function loadStats(): Stats {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   try {
-    const s = JSON.parse(localStorage.getItem(SKEY) ?? "null");
+    const s = JSON.parse(readLS(SKEY) ?? "null");
     if (s && typeof s.translations === "number") {
       if (s.day !== today) {
         s.day = today;
@@ -1007,28 +1150,16 @@ export function recordTranslation(chars: number): Stats {
   s.translations += 1;
   s.chars += chars;
   s.dayCount += 1;
-  try {
-    localStorage.setItem(SKEY, JSON.stringify(s));
-  } catch {
-    /* noop */
-  }
+  writeLS(SKEY, JSON.stringify(s));
   return s;
 }
 
 export const store = {
   get(k: string, fb = ""): string {
-    try {
-      return localStorage.getItem(k) ?? fb;
-    } catch {
-      return fb;
-    }
+    return readLS(k) ?? fb;
   },
   set(k: string, v: string) {
-    try {
-      localStorage.setItem(k, v);
-    } catch {
-      /* noop */
-    }
+    writeLS(k, v);
   },
 };
 

@@ -14,6 +14,7 @@ import {
   translate,
   type UiLang,
 } from "./lib/i18n";
+import { onStorageFailure, readLS, writeLS } from "./lib/storage";
 import { cn } from "./utils/cn";
 
 interface Toast {
@@ -47,13 +48,9 @@ export default function App() {
       : "light"
   );
   const [lang, setLang] = useState<UiLang>(readStoredLang);
-  const [tab, setTab] = useState<Tab>(() => {
-    try {
-      return localStorage.getItem(TAB_KEY) === "chat" ? "chat" : "translate";
-    } catch {
-      return "translate";
-    }
-  });
+  const [tab, setTab] = useState<Tab>(() =>
+    readLS(TAB_KEY) === "chat" ? "chat" : "translate"
+  );
   /** وقتی از چت روی «تنظیم کلید» می‌زنیم، پنل کلید در مترجم باز شود */
   const [openApiSignal, setOpenApiSignal] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -63,11 +60,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    try {
-      localStorage.setItem("salam-tr-theme", theme);
-    } catch {
-      /* noop */
-    }
+    writeLS("salam-tr-theme", theme);
   }, [theme]);
 
   // اعمال زبان و جهت صفحه (راست‌چین برای فارسی، چپ‌چین برای انگلیسی)
@@ -75,19 +68,11 @@ export default function App() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
     document.title = translate(lang, "doc_title");
-    try {
-      localStorage.setItem(UI_LANG_KEY, lang);
-    } catch {
-      /* noop */
-    }
+    writeLS(UI_LANG_KEY, lang);
   }, [lang]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(TAB_KEY, tab);
-    } catch {
-      /* noop */
-    }
+    writeLS(TAB_KEY, tab);
   }, [tab]);
 
   const notify = useCallback((msg: string, type: ToastType = "success") => {
@@ -95,6 +80,12 @@ export default function App() {
     setToasts((p) => [...p.slice(-2), { id, msg, type }]);
     setTimeout(() => setToasts((p) => p.filter((t) => t.id !== id)), 2800);
   }, []);
+
+  // اگر ذخیره‌سازی روی این دستگاه خراب باشد (سهمیه پر/حالت خصوصی)، کاربر یک‌بار در هر نشست مطلع می‌شود
+  useEffect(
+    () => onStorageFailure(() => notify(translate(lang, "storage_error"), "error")),
+    [lang, notify]
+  );
 
   const goSetupKey = () => {
     setTab("translate");

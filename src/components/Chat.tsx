@@ -27,11 +27,14 @@ import {
   type ChatMessage,
 } from "../lib/providers";
 import type { Notify } from "../lib/translator";
+import { readLS, writeLS } from "../lib/storage";
 import { useI18n } from "../lib/i18n";
 import { providerErrorMessage } from "./ApiKeyPanel";
 import { cn } from "../utils/cn";
 
 const CHAT_KEY = "salam-tr-chat-v1";
+/** سقف یکسان پیام‌های نگه‌داشته‌شده: حافظه، بارگذاری و ذخیره هر سه همین را رعایت می‌کنند */
+const CHAT_SAVE_LIMIT = 200;
 
 interface Msg extends ChatMessage {
   id: string;
@@ -40,10 +43,12 @@ interface Msg extends ChatMessage {
 
 function loadChat(): Msg[] {
   try {
-    const v = JSON.parse(localStorage.getItem(CHAT_KEY) ?? "[]");
+    const v = JSON.parse(readLS(CHAT_KEY) ?? "[]");
     // پیام‌های خالی (مثلاً دستیارِ نیمه‌کارهٔ یک استریم ناتمام) بارگذاری نمی‌شوند
     return Array.isArray(v)
-      ? v.filter((m) => m && typeof m.content === "string" && m.content.trim() !== "")
+      ? v
+          .filter((m) => m && typeof m.content === "string" && m.content.trim() !== "")
+          .slice(-CHAT_SAVE_LIMIT)
       : [];
   } catch {
     return [];
@@ -51,14 +56,10 @@ function loadChat(): Msg[] {
 }
 
 function saveChat(msgs: Msg[]) {
-  try {
-    localStorage.setItem(
-      CHAT_KEY,
-      JSON.stringify(msgs.filter((m) => m.content.trim() !== "").slice(-200))
-    );
-  } catch {
-    /* noop */
-  }
+  writeLS(
+    CHAT_KEY,
+    JSON.stringify(msgs.filter((m) => m.content.trim() !== "").slice(-CHAT_SAVE_LIMIT))
+  );
 }
 
 const uid = () =>
@@ -89,6 +90,8 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
 
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  /** کاربر تهِ لیست است؟ اسکرول خودکار فقط وقتی فعال است که خودش بالا نرفته باشد */
+  const stickRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const msgsRef = useRef(msgs);
   msgsRef.current = msgs;
@@ -139,10 +142,10 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     };
   }, []);
 
-  // اسکرول خودکار به آخرین پیام
+  // اسکرول خودکار به آخرین پیام — فقط وقتی کاربر نزدیک تهِ لیست است
   useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [msgs, busy]);
 
   useEffect(() => {
@@ -179,13 +182,24 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     setMsgs([...history, { id, role: "assistant", content: "" }]);
 
     try {
+      let truncated = false;
       await providerChat(
         settings,
-        history.map(({ role, content }) => ({ role, content })),
+        // پاسخ‌های «متوقف‌شده» ناتمام‌اند؛ به‌عنوان پاسخ کامل دوباره به مدل فرستاده نمی‌شوند
+        history
+          .filter((m) => !(m.role === "assistant" && m.stopped))
+          .map(({ role, content }) => ({ role, content })),
         (tok) =>
           setMsgs((prev) => prev.map((m) => (m.id === id ? { ...m, content: m.content + tok } : m))),
-        ctrl.signal
+        ctrl.signal,
+        (info) => {
+          if (info.truncated) truncated = true;
+        }
       );
+      // پاسخ به‌خاطر سقف توکن/فیلتر بریده شده؛ «متوقف شد» می‌خورد تا کامل به نظر نرسد
+      if (truncated) {
+        setMsgs((prev) => prev.map((m) => (m.id === id ? { ...m, stopped: true } : m)));
+      }
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         setMsgs((prev) =>
@@ -216,8 +230,14 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
   const send = async (text?: string) => {
     const value = (text ?? input).trim();
     if (!value || busy) return;
+    // نبود کلید قبل از اضافه‌شدن پیام کاربر بررسی می‌شود تا پیام بی‌پاسخ در چت نماند
+    if (!hasActiveKey(loadApiSettings())) {
+      notify(t("chat_no_key_title"), "error");
+      return;
+    }
     setInput("");
-    const next: Msg[] = [...msgs, { id: uid(), role: "user", content: value }];
+    stickRef.current = true;
+    const next: Msg[] = [...msgs, { id: uid(), role: "user", content: value }].slice(-CHAT_SAVE_LIMIT);
     setMsgs(next);
     await run(next);
     inputRef.current?.focus();
@@ -328,7 +348,14 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
         ) : (
           <>
             {/* پیام‌ها */}
-            <div ref={listRef} className="h-[52vh] min-h-[320px] overflow-y-auto scroll-smooth p-4 sm:p-5">
+            <div
+              ref={listRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+              }}
+              className="h-[52vh] min-h-[320px] overflow-y-auto scroll-smooth p-4 sm:p-5"
+            >
               {msgs.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">
                   <span className="grid h-14 w-14 place-items-center rounded-3xl bg-pine-950/5 text-pine-800 dark:bg-white/8 dark:text-gold-400">

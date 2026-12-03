@@ -708,23 +708,167 @@ declare global {
   }
 }
 
-export function speak(text: string, speechLang: string, onEnd?: () => void) {
+/* تنظیم صدا برای هر زبان (صدای انتخابی + سرعت) در localStorage می‌ماند */
+export interface VoicePref {
+  voiceURI?: string;
+  rate?: number;
+}
+
+const VOICE_PREF_KEY = "salam-voice-prefs-v1";
+
+function loadVoicePrefs(): Record<string, VoicePref> {
   try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = speechLang;
-    const prefix = speechLang.slice(0, 2).toLowerCase();
-    const voice = window.speechSynthesis
-      .getVoices()
-      .find((v) => v.lang.toLowerCase().startsWith(prefix));
-    if (voice) u.voice = voice;
-    u.onend = () => onEnd?.();
-    u.onerror = () => onEnd?.();
-    window.speechSynthesis.speak(u);
+    const raw = JSON.parse(
+      localStorage.getItem(VOICE_PREF_KEY) || "{}"
+    ) as unknown;
+    return raw && typeof raw === "object"
+      ? (raw as Record<string, VoicePref>)
+      : {};
   } catch {
-    onEnd?.();
+    return {};
   }
 }
+
+export function getVoicePref(prefix: string): VoicePref {
+  return loadVoicePrefs()[prefix.toLowerCase()] ?? {};
+}
+
+export function saveVoicePref(prefix: string, pref: VoicePref): void {
+  try {
+    const all = loadVoicePrefs();
+    const key = prefix.toLowerCase();
+    all[key] = { ...all[key], ...pref };
+    localStorage.setItem(VOICE_PREF_KEY, JSON.stringify(all));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+let voicesCache: SpeechSynthesisVoice[] = [];
+let voicesWait: Promise<SpeechSynthesisVoice[]> | null = null;
+
+/**
+ * فهرست صداها در کروم و وب‌ویو اندروید با تأخیر پر می‌شود؛ خواندن همزمانِ
+ * آن (باگ قبلی) باعث می‌شد پخش اول با صدای پیش‌فرض دستگاه انجام شود.
+ * این تابع تا آماده‌شدن فهرست صبر می‌کند (رویداد voiceschanged یا سقف ۸۰۰ms).
+ */
+export function ensureVoices(): Promise<SpeechSynthesisVoice[]> {
+  try {
+    const now = window.speechSynthesis.getVoices();
+    if (now.length) {
+      voicesCache = now;
+      return Promise.resolve(now);
+    }
+  } catch {
+    return Promise.resolve([]);
+  }
+  if (voicesWait) return voicesWait;
+  voicesWait = new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      try {
+        voicesCache = window.speechSynthesis.getVoices();
+      } catch {
+        voicesCache = [];
+      }
+      if (!voicesCache.length) voicesWait = null;
+      resolve(voicesCache);
+    };
+    try {
+      window.speechSynthesis.addEventListener?.("voiceschanged", finish);
+      window.setTimeout(finish, 800);
+    } catch {
+      finish();
+    }
+  });
+  return voicesWait;
+}
+
+function filterVoices(
+  speechLang: string,
+  voices: SpeechSynthesisVoice[]
+): SpeechSynthesisVoice[] {
+  const full = speechLang.toLowerCase().replace("_", "-");
+  const prefix = full.slice(0, 2);
+  return voices.filter((v) => {
+    const l = v.lang.toLowerCase().replace("_", "-");
+    return l === full || l === prefix || l.startsWith(prefix + "-");
+  });
+}
+
+export async function listVoicesFor(
+  speechLang: string
+): Promise<SpeechSynthesisVoice[]> {
+  return filterVoices(speechLang, await ensureVoices());
+}
+
+function voiceScore(v: SpeechSynthesisVoice, full: string): number {
+  const name = v.name.toLowerCase();
+  let s = 0;
+  if (v.lang.toLowerCase().replace("_", "-") === full) s += 20;
+  if (name.includes("google")) s += 40;
+  if (name.includes("microsoft")) s += 30;
+  if (name.includes("natural") || name.includes("neural")) s += 25;
+  if (v.localService) s += 5;
+  if (v.default) s -= 10;
+  return s;
+}
+
+function pickVoice(
+  speechLang: string,
+  voices: SpeechSynthesisVoice[]
+): SpeechSynthesisVoice | undefined {
+  const list = filterVoices(speechLang, voices);
+  if (!list.length) return undefined;
+  const pref = getVoicePref(speechLang.slice(0, 2));
+  if (pref.voiceURI) {
+    const hit = list.find((v) => v.voiceURI === pref.voiceURI);
+    if (hit) return hit;
+  }
+  const full = speechLang.toLowerCase().replace("_", "-");
+  return [...list].sort((a, b) => voiceScore(b, full) - voiceScore(a, full))[0];
+}
+
+/** متن بلند را جمله‌به‌جمله تکه می‌کند تا پخش صدا وسط جمله قطع نشود */
+function chunkForSpeech(text: string, max = 180): string[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const sentences = clean.match(/[^.!?؟。！؟\n]+[.!?؟。！؟]*/g) ?? [clean];
+  const chunks: string[] = [];
+  let cur = "";
+  const push = () => {
+    const c = cur.trim();
+    if (c) chunks.push(c);
+    cur = "";
+  };
+  for (const s of sentences) {
+    let rest = s.trim();
+    if (!rest) continue;
+    while (rest.length > max) {
+      push();
+      let cut = rest.lastIndexOf(" ", max);
+      if (cut < max * 0.5) cut = max;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if ((cur + " " + rest).trim().length <= max) cur = (cur + " " + rest).trim();
+    else {
+      push();
+      cur = rest;
+    }
+  }
+  push();
+  return chunks;
+}
+
+export interface SpeakOpts {
+  voiceURI?: string;
+  rate?: number;
+}
+
+let activeSpeech: { finish: () => void } | null = null;
 
 export function stopSpeak() {
   try {
@@ -732,6 +876,66 @@ export function stopSpeak() {
   } catch {
     /* noop */
   }
+  if (activeSpeech) {
+    const a = activeSpeech;
+    activeSpeech = null;
+    a.finish();
+  }
+}
+
+export function speak(
+  text: string,
+  speechLang: string,
+  onEnd?: () => void,
+  opts?: SpeakOpts
+) {
+  stopSpeak();
+  const state = { done: false };
+  const handle = {
+    finish: () => {
+      if (state.done) return;
+      state.done = true;
+      if (activeSpeech === handle) activeSpeech = null;
+      onEnd?.();
+    },
+  };
+  activeSpeech = handle;
+  void ensureVoices()
+    .then((voices) => {
+      if (state.done) return;
+      const chunks = chunkForSpeech(text);
+      if (!chunks.length) {
+        handle.finish();
+        return;
+      }
+      const pref = getVoicePref(speechLang.slice(0, 2));
+      const voice = opts?.voiceURI
+        ? voices.find((v) => v.voiceURI === opts.voiceURI)
+        : pickVoice(speechLang, voices);
+      const rate = opts?.rate ?? pref.rate ?? 1;
+      let i = 0;
+      const next = () => {
+        if (state.done) return;
+        if (i >= chunks.length) {
+          handle.finish();
+          return;
+        }
+        const u = new SpeechSynthesisUtterance(chunks[i]);
+        i += 1;
+        u.lang = speechLang;
+        if (voice) u.voice = voice;
+        if (rate !== 1) u.rate = rate;
+        u.onend = next;
+        u.onerror = next;
+        try {
+          window.speechSynthesis.speak(u);
+        } catch {
+          handle.finish();
+        }
+      };
+      next();
+    })
+    .catch(() => handle.finish());
 }
 
 export function canListen(): boolean {

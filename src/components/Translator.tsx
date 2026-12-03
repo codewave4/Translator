@@ -47,6 +47,8 @@ import {
   QUICK_PHRASES,
   TranslateError,
   canListen,
+  canSpeak,
+  capHistory,
   detectLang,
   engineName,
   isKnownLang,
@@ -139,6 +141,7 @@ function DictCard({
   onToggle,
   exTr,
   wordLang,
+  notify,
 }: {
   dict: DictData;
   open: boolean;
@@ -146,6 +149,7 @@ function DictCard({
   /** ترجمه جمله‌های مثال (با باز شدن کارت، تنبل‌وار گرفته می‌شود) */
   exTr: Record<number, string>;
   wordLang: string;
+  notify: Notify;
 }) {
   const { t, lang } = useI18n();
   const [speakingWord, setSpeakingWord] = useState(false);
@@ -153,6 +157,10 @@ function DictCard({
     if (speakingWord) {
       stopSpeak();
       setSpeakingWord(false);
+      return;
+    }
+    if (!canSpeak()) {
+      notify(t("n_no_tts"), "error");
       return;
     }
     setSpeakingWord(true);
@@ -595,8 +603,27 @@ export default function Translator({
   const [cmpSpeaking, setCmpSpeaking] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
-  /** بعد از بازگردانی از تاریخچه یا لود پیش‌نویس، ترجمهٔ خودکار نباید خروجی را بازنویسی کند */
-  const restoredRef = useRef(draft0.output !== "");
+  /** بعد از بازگردانی از تاریخچه یا لود پیش‌نویس، ترجمهٔ خودکار نباید خروجی را بازنویسی کند؛
+      تا وقتی هر سه مقدار (متن/مبدأ/مقصد) همانِ بازگردانی‌شده‌اند رد می‌شود */
+  const restoredRef = useRef<{ text: string; src: string; tgt: string } | null>(
+    draft0.output !== "" ? { text: draft0.input, src, tgt } : null
+  );
+  /** متنی که خروجیِ فعلی از آن ساخته شده؛ برای اینکه PDF با متنِ عوض‌شده ساخته نشود */
+  const outputForRef = useRef<string | null>(draft0.output !== "" ? draft0.input : null);
+  /** زبان مبدأ مؤثرِ ترجمهٔ قبلی؛ برای انتخاب مقصد جایگزین وقتی مبدأ و مقصد یکی می‌شوند */
+  const lastGuessRef = useRef("");
+  /** وضعیت واکشی ترجمهٔ مثال‌های دیکشنری (انجام‌شده/در حال انجام) تا تکرار و تلاشِ دوباره درست کار کند */
+  const exFetchRef = useRef<{ word: string; done: Set<number>; flying: Set<number> }>({
+    word: "",
+    done: new Set(),
+    flying: new Set(),
+  });
+  /** لغو ترجمهٔ در حال انجام + خاموش‌کردن وضعیت بارگذاری (تعویض موتور/زبان، پاک‌کردن متن، جابه‌جایی) */
+  const cancelInFlight = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+  }, []);
   const cmpAbortRef = useRef<AbortController | null>(null);
   const recRef = useRef<any>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -668,7 +695,7 @@ export default function Translator({
   ) => {
     setHistory((prev) => {
       const sameTop =
-        prev[0]?.sourceText === sourceText.slice(0, 500) &&
+        prev[0]?.sourceText === sourceText &&
         prev[0]?.src === histSrc &&
         prev[0]?.tgt === target;
       if (sameTop && !replaceTop) return prev;
@@ -681,13 +708,13 @@ export default function Translator({
               : String(Date.now()),
         src: histSrc,
         tgt: target,
-        sourceText: sourceText.slice(0, 500),
-        translatedText: translatedText.slice(0, 500),
+        sourceText,
+        translatedText,
         time: Date.now(),
         fav: sameTop && replaceTop ? prev[0].fav : false,
         engine: eng,
       };
-      const next = [item, ...(sameTop && replaceTop ? prev.slice(1) : prev)].slice(0, 20);
+      const next = capHistory([item, ...(sameTop && replaceTop ? prev.slice(1) : prev)]);
       saveHistory(next);
       return next;
     });
@@ -697,6 +724,7 @@ export default function Translator({
     async (text?: string, s?: string, tg?: string, saveHist = true) => {
       const value = (text ?? input).trim();
       if (!value) {
+        cancelInFlight();
         setOutput("");
         setAlternatives([]);
         setDetected("");
@@ -715,13 +743,21 @@ export default function Translator({
 
       let target = tg ?? tgt;
       if (guess === target) {
-        target = target === "fa" ? "en" : "fa";
+        // مقصدِ هم‌زبان با مبدأ بی‌معنی است: اول زبان مبدأِ قبلی، بعد انگلیسی، و فقط اگر آن هم یکی شد فارسی
+        const prev = lastGuessRef.current;
+        let nt = prev && prev !== guess ? prev : "en";
+        if (nt === guess) nt = "fa";
+        target = nt;
         setTgt(target);
         notify(t("n_target_changed", { lang: ln(target) }), "info");
       }
+      lastGuessRef.current = guess;
 
       const providerName = providerById(api.provider).name;
       if (engine === "custom" && !hasActiveKey(api)) {
+        // ترجمهٔ قبلی همین‌جا لغو شده؛ وضعیت بارگذاری نباید روشن بماند
+        abortRef.current = null;
+        setLoading(false);
         notify(t("api_need_key"), "error");
         setShowApi(true);
         return;
@@ -744,6 +780,11 @@ export default function Translator({
               "info"
             ),
         });
+        // نتیجهٔ درخواستی که همین حالا لغو شده نباید روی خروجی بنشیند
+        if (ctrl.signal.aborted) return;
+        outputForRef.current = value;
+        // واژهٔ تازه یعنی ردیاب مثال‌های دیکشنری هم از نو شروع می‌شود
+        exFetchRef.current = { word: res.dict?.word ?? "", done: new Set(), flying: new Set() };
         setOutput(res.text);
         setAlternatives(res.alternatives);
         setUsedEngine(res.engine);
@@ -769,11 +810,13 @@ export default function Translator({
             });
         }
         if (source === "auto") setDetected(res.detected);
-        setStats(recordTranslation(value.length));
 
         const histSrc = isKnownLang(res.detected) ? res.detected : "auto";
-        // ترجمهٔ خودکارِ وسط تایپ در تاریخچه ذخیره نمی‌شود؛ فقط ترجمهٔ صریح کاربر
-        if (saveHist) addToHistory(value, res.text, histSrc, target, res.engine);
+        // ترجمهٔ خودکارِ وسط تایپ نه در تاریخچه ذخیره می‌شود نه در آمار شمرده؛ فقط ترجمهٔ صریح کاربر
+        if (saveHist) {
+          setStats(recordTranslation(value.length));
+          addToHistory(value, res.text, histSrc, target, res.engine);
+        }
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
         if (e instanceof ProviderError) {
@@ -793,17 +836,20 @@ export default function Translator({
         if (abortRef.current === ctrl) setLoading(false);
       }
     },
-    [input, src, tgt, engine, email, api, notify, t, ln, lang]
+    [input, src, tgt, engine, email, api, notify, t, ln, lang, cancelInFlight]
   );
 
   // auto translate (debounced)
   useEffect(() => {
-    if (restoredRef.current) {
-      restoredRef.current = false;
-      return;
+    const snap = restoredRef.current;
+    if (snap) {
+      // فقط وقتی هر سه مقدار هنوز همانِ بازگردانی‌شده‌اند رد می‌شود؛ با اولین تغییر، خودکار برمی‌گردد
+      if (snap.text === input && snap.src === src && snap.tgt === tgt) return;
+      restoredRef.current = null;
     }
     if (!auto) return;
     if (!input.trim()) {
+      cancelInFlight();
       setOutput("");
       setAlternatives([]);
       setDetected("");
@@ -818,6 +864,7 @@ export default function Translator({
   }, [input, src, tgt, auto, engine]);
 
   const swap = () => {
+    cancelInFlight();
     stopSpeak();
     setSpeaking(null);
     if (src === "auto") {
@@ -860,7 +907,13 @@ export default function Translator({
     const rec = new SR();
     recRef.current = rec;
     rec.lang =
-      src === "auto" ? (lang === "fa" ? "fa-IR" : "en-US") : langByCode(src).speech;
+      src === "auto"
+        ? detected
+          ? langByCode(detected).speech
+          : lang === "fa"
+            ? "fa-IR"
+            : "en-US"
+        : langByCode(src).speech;
     rec.interimResults = true;
     rec.continuous = false;
     rec.onresult = (e: any) => {
@@ -873,13 +926,22 @@ export default function Translator({
       }
     };
     rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    rec.onerror = (e: any) => {
+      setListening(false);
+      // خطای میکروفون نباید بی‌صدا رد شود؛ نوع خطا به کاربر گفته می‌شود
+      const kind = String(e?.error ?? "");
+      if (kind === "not-allowed" || kind === "service-not-allowed") notify(t("n_stt_denied"), "error");
+      else if (kind === "no-speech") notify(t("n_stt_nospeech"), "error");
+      else if (kind === "audio-capture") notify(t("n_stt_nomic"), "error");
+      else if (kind !== "aborted") notify(t("n_stt_error"), "error");
+    };
     try {
       rec.start();
       setListening(true);
       notify(t("n_listening"), "info");
     } catch {
       setListening(false);
+      notify(t("n_stt_error"), "error");
     }
   };
 
@@ -941,6 +1003,10 @@ export default function Translator({
     }
     const text = which === "src" ? input : output;
     if (!text.trim()) return;
+    if (!canSpeak()) {
+      notify(t("n_no_tts"), "error");
+      return;
+    }
     const code =
       which === "src"
         ? src === "auto"
@@ -953,15 +1019,26 @@ export default function Translator({
 
   const copyText = async (text: string) => {
     if (!text) return;
+    let ok = false;
     try {
       await navigator.clipboard.writeText(text);
+      ok = true;
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand("copy");
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
       ta.remove();
+    }
+    if (!ok) {
+      // «کپی شد» فقط وقتی گفته می‌شود که واقعاً کپی شده باشد
+      notify(t("n_copy_failed"), "error");
+      return;
     }
     setCopied(true);
     notify(t("n_copied"), "success");
@@ -974,11 +1051,12 @@ export default function Translator({
       try {
         await navigator.share({ text });
         return;
-      } catch {
-        return; // لغو توسط کاربر
+      } catch (e) {
+        // فقط لغوِ کاربر ساکت رد می‌شود؛ خطای واقعی به کپی برمی‌گردد
+        if ((e as Error)?.name === "AbortError") return;
       }
     }
-    await copyText(text); // مرورگر اشتراک ندارد: کپی + توست
+    await copyText(text); // مرورگر اشتراک ندارد یا اشتراک خطا داد: کپی + توست
   };
 
   const paste = async () => {
@@ -997,6 +1075,11 @@ export default function Translator({
 
   const exportPdf = async () => {
     if (!output.trim() || pdfBusy) return;
+    // خروجیِ فعلی باید مالِ همین متن باشد؛ وگرنه PDF با جفتِ اشتباه ساخته می‌شود
+    if (outputForRef.current !== null && outputForRef.current.trim() !== input.trim()) {
+      notify(t("n_pdf_stale"), "error");
+      return;
+    }
     setPdfBusy(true);
     try {
       await exportTranslationPdf({
@@ -1031,7 +1114,13 @@ export default function Translator({
   /* ---------- دیکشنری: ترجمهٔ تنبل‌وار مثال‌ها هنگام باز شدن کارت ---------- */
   const toggleDict = () => {
     setDictOpen((open) => {
-      if (!open && dict && dict.examples.length > 0 && Object.keys(dictExTr).length === 0) {
+      if (!open && dict && dict.examples.length > 0) {
+        // هر مثال جداگانه ردیابی می‌شود: تکراری‌ها دوباره گرفته نمی‌شوند و
+        // خطاداده‌ها با باز و بسته‌کردنِ دوبارهٔ کارت دوباره تلاش می‌شوند
+        if (exFetchRef.current.word !== dict.word) {
+          exFetchRef.current = { word: dict.word, done: new Set(), flying: new Set() };
+        }
+        const tracker = exFetchRef.current;
         const srcCode =
           detected && isKnownLang(detected)
             ? detected
@@ -1039,10 +1128,20 @@ export default function Translator({
               ? detectLang(dict.word)
               : src;
         dict.examples.forEach((ex, i) => {
+          if (tracker.done.has(i) || tracker.flying.has(i)) return;
+          tracker.flying.add(i);
           void translateText(ex, srcCode, tgt, { engine: "google" })
-            .then((r) => setDictExTr((prev) => ({ ...prev, [i]: r.text })))
+            .then((r) => {
+              // اگر وسط راه واژه عوض شده باشد، جواب مثالِ واژهٔ قبلی روی کارت تازه نمی‌نشیند
+              if (exFetchRef.current !== tracker) return;
+              tracker.done.add(i);
+              setDictExTr((prev) => ({ ...prev, [i]: r.text }));
+            })
             .catch(() => {
-              /* مثال بدون ترجمه می‌ماند */
+              /* مثال بدون ترجمه می‌ماند؛ دفعهٔ بعد دوباره تلاش می‌شود */
+            })
+            .finally(() => {
+              tracker.flying.delete(i);
             });
         });
       }
@@ -1055,17 +1154,24 @@ export default function Translator({
     const value = input.trim();
     if (!value || !output) return;
     const sig = `${value}|${src}|${tgt}|${email}|${api.provider}|${activeModel(api)}|${api.tone}|${hasActiveKey(api) ? 1 : 0}`;
-    if (sig === cmpKey) return;
-    setCmpKey(sig);
+    const allEngines: EngineUsed[] = hasActiveKey(api)
+      ? ["google", "mymemory", "custom"]
+      : ["google", "mymemory"];
+    // همان متن و تنظیمات: فقط موتورهای خطاداده دوباره تلاش می‌شوند، نه همه از اول
+    const retryOnly = sig === cmpKey;
+    const engines = retryOnly
+      ? allEngines.filter((e) => cmpRuns[e]?.status === "error")
+      : allEngines;
+    if (!engines.length) return;
+    if (!retryOnly) setCmpKey(sig);
     cmpAbortRef.current?.abort();
     const ctrl = new AbortController();
     cmpAbortRef.current = ctrl;
-    const engines: EngineUsed[] = hasActiveKey(api)
-      ? ["google", "mymemory", "custom"]
-      : ["google", "mymemory"];
-    const initial: Partial<Record<EngineUsed, CmpRun>> = {};
-    engines.forEach((e) => (initial[e] = { status: "loading" }));
-    setCmpRuns(initial);
+    setCmpRuns((prev) => {
+      const initial: Partial<Record<EngineUsed, CmpRun>> = retryOnly ? { ...prev } : {};
+      engines.forEach((e) => (initial[e] = { status: "loading" }));
+      return initial;
+    });
     await Promise.all(
       engines.map(async (eng) => {
         const started = performance.now();
@@ -1110,7 +1216,7 @@ export default function Translator({
         }
       })
     );
-  }, [input, output, src, tgt, email, api, cmpKey, t]);
+  }, [input, output, src, tgt, email, api, cmpKey, cmpRuns, t]);
 
   const toggleCompare = () => {
     if (!cmpOpen) void runCompare();
@@ -1127,13 +1233,16 @@ export default function Translator({
     const histSrc =
       detected && isKnownLang(detected) ? detected : src === "auto" ? "auto" : src;
     addToHistory(value, text, histSrc, tgt, eng, true);
-    setStats(recordTranslation(value.length));
   };
 
   const speakCmp = (text: string) => {
     if (cmpSpeaking === text) {
       stopSpeak();
       setCmpSpeaking(null);
+      return;
+    }
+    if (!canSpeak()) {
+      notify(t("n_no_tts"), "error");
       return;
     }
     setCmpSpeaking(text);
@@ -1147,7 +1256,8 @@ export default function Translator({
     abortRef.current?.abort();
     abortRef.current = null;
     setLoading(false);
-    restoredRef.current = true;
+    restoredRef.current = { text: item.sourceText, src: item.src, tgt: item.tgt };
+    outputForRef.current = item.sourceText;
     setSrc(item.src);
     setTgt(item.tgt);
     setInput(item.sourceText);
@@ -1220,7 +1330,14 @@ export default function Translator({
       <div className="mt-4 rounded-[1.75rem] bg-white shadow-[0_25px_70px_-25px_rgba(11,36,34,0.45)] ring-1 ring-pine-900/10 dark:bg-white/[0.04] dark:ring-white/10 dark:shadow-[0_25px_70px_-25px_rgba(0,0,0,0.8)]">
         {/* language bar */}
         <div className="flex items-center gap-2 border-b border-pine-900/8 p-3 sm:gap-3 sm:p-4 dark:border-white/10">
-          <LanguageSelect value={src} onChange={setSrc} allowAuto />
+          <LanguageSelect
+            value={src}
+            onChange={(v) => {
+              cancelInFlight();
+              setSrc(v);
+            }}
+            allowAuto
+          />
           <motion.button
             whileTap={{ rotate: 180, scale: 0.9 }}
             onClick={swap}
@@ -1230,7 +1347,14 @@ export default function Translator({
           >
             <ArrowRightLeft className="h-5 w-5" />
           </motion.button>
-          <LanguageSelect value={tgt} onChange={setTgt} align="end" />
+          <LanguageSelect
+            value={tgt}
+            onChange={(v) => {
+              cancelInFlight();
+              setTgt(v);
+            }}
+            align="end"
+          />
         </div>
 
         {/* engine selector */}
@@ -1263,7 +1387,10 @@ export default function Translator({
                 >
                   <button
                     type="button"
-                    onClick={() => setEngine(e.id)}
+                    onClick={() => {
+                      cancelInFlight();
+                      setEngine(e.id);
+                    }}
                     title={desc}
                     aria-pressed={active}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-start active:scale-[0.98]"
@@ -1412,9 +1539,11 @@ export default function Translator({
                 </button>
                 <button
                   onClick={() => {
+                    cancelInFlight();
                     setInput("");
                     setOutput("");
                     setAlternatives([]);
+                    setDetected("");
                     setDict(undefined);
                     setCmpRuns({});
                     setCmpOpen(false);
@@ -1682,6 +1811,7 @@ export default function Translator({
           open={dictOpen}
           onToggle={toggleDict}
           exTr={dictExTr}
+          notify={notify}
           wordLang={
             detected && isKnownLang(detected)
               ? detected

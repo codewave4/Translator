@@ -36,7 +36,7 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
             <span className="block text-lg font-black text-pine-950 dark:text-white">
               {t("brand")}
             </span>
-            <span className="block text-[11px] font-medium text-ink/50 dark:text-white/50">
+            <span className="block text-[11px] font-medium text-ink/60 dark:text-white/60">
               {t("tagline")}
             </span>
           </span>
@@ -50,7 +50,7 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
               type="button"
               onClick={() => onTab(tb.id)}
               className={cn(
-                "flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-black transition",
+                "flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-black transition",
                 tab === tb.id
                   ? "bg-white text-pine-950 shadow-sm dark:bg-gold-400 dark:text-pine-950"
                   : "text-ink/60 hover:text-pine-950 dark:text-white/60 dark:hover:text-white"
@@ -63,7 +63,7 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
           <a
             href="#history"
             onClick={() => onTab("translate")}
-            className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-ink/60 transition hover:text-pine-950 dark:text-white/60 dark:hover:text-white"
+            className="flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-ink/60 transition hover:text-pine-950 dark:text-white/60 dark:hover:text-white"
           >
             <History className="h-4 w-4" />
             {t("nav_history")}
@@ -112,7 +112,7 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
               type="button"
               onClick={() => onTab(tb.id)}
               className={cn(
-                "flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-black transition",
+                "flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-[13px] font-black transition",
                 tab === tb.id
                   ? "bg-white text-pine-950 shadow-sm dark:bg-gold-400 dark:text-pine-950"
                   : "text-ink/60 dark:text-white/60"
@@ -125,7 +125,7 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
           <a
             href="#history"
             onClick={() => onTab("translate")}
-            className="flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-black text-ink/60 transition dark:text-white/60"
+            className="flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-[13px] font-black text-ink/60 transition dark:text-white/60"
           >
             <History className="h-4 w-4" />
             {t("nav_history")}

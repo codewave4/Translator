@@ -167,8 +167,17 @@ const STRONG_RE =
   /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]|[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
 
 function isRtl(text: string, fallback: boolean): boolean {
-  const m = text.match(STRONG_RE);
-  return m ? RTL_RE.test(m[0]) : fallback;
+  // جهت هر خط با اکثریت نویسه‌های قوی همان خط تعیین می‌شود، نه اولین نویسه؛
+  // خط فارسی‌ای که با یک واژهٔ انگلیسی شروع شود دیگر چپ‌چین رسم نمی‌شود
+  let rtl = 0;
+  let ltr = 0;
+  for (const ch of text) {
+    if (!STRONG_RE.test(ch)) continue;
+    if (RTL_RE.test(ch)) rtl++;
+    else ltr++;
+  }
+  if (!rtl && !ltr) return fallback;
+  return rtl >= ltr;
 }
 
 function wrap(ctx: Ctx, text: string, maxW: number): string[] {

@@ -25,6 +25,8 @@ export default function HistoryPanel({
   const { t, n, ln, lang } = useI18n();
   const [tab, setTab] = useState<"all" | "fav">("all");
   const [armClear, setArmClear] = useState(false);
+  /** حذف هر رکورد هم مثل پاک‌کردن همه، دو ضربه‌ای است تا لمس تصادفی چیزی را پاک نکند */
+  const [armDeleteId, setArmDeleteId] = useState<string | null>(null);
   /** تاریخچه پیش‌فرض بسته است؛ با کلیک روی سربرگ باز/بسته می‌شود */
   const [open, setOpen] = useState(false);
 
@@ -43,6 +45,12 @@ export default function HistoryPanel({
     const tm = setTimeout(() => setArmClear(false), 3000);
     return () => clearTimeout(tm);
   }, [armClear]);
+
+  useEffect(() => {
+    if (!armDeleteId) return;
+    const tm = setTimeout(() => setArmDeleteId(null), 3000);
+    return () => clearTimeout(tm);
+  }, [armDeleteId]);
 
   const favs = items.filter((i) => i.fav);
   const list = tab === "all" ? items : favs;
@@ -83,7 +91,7 @@ export default function HistoryPanel({
               }
             }}
             className={cn(
-              "flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-black transition",
+              "flex items-center gap-1.5 rounded-xl px-4 py-3 text-[13px] font-black transition",
               armClear
                 ? "bg-red-500 text-white shadow-lg shadow-red-500/30"
                 : "bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white"
@@ -117,7 +125,7 @@ export default function HistoryPanel({
             key={tb.key}
             onClick={() => setTab(tb.key)}
             className={cn(
-              "rounded-full px-5 py-2 text-sm font-black transition",
+              "rounded-full px-5 py-3 text-sm font-black transition",
               tab === tb.key
                 ? "bg-pine-950 text-white shadow-md dark:bg-gold-400 dark:text-pine-950"
                 : "bg-white text-ink/55 ring-1 ring-pine-900/10 hover:text-pine-950 dark:bg-white/6 dark:text-white/60 dark:ring-white/10 dark:hover:text-white"
@@ -152,6 +160,16 @@ export default function HistoryPanel({
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ duration: 0.25 }}
                 onClick={() => onRestore(h)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  // فقط وقتی فوکوس روی خود کارت است (نه دکمه‌های داخلش) بازگردانی انجام می‌شود
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onRestore(h);
+                  }
+                }}
                 className="group cursor-pointer rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-900/8 transition hover:-translate-y-1 hover:shadow-lg hover:ring-clay-500/30 dark:bg-white/[0.04] dark:ring-white/10 dark:hover:ring-gold-400/30"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -164,7 +182,7 @@ export default function HistoryPanel({
                       {ln(h.tgt)}
                     </span>
                   </div>
-                  <span className="text-[11px] font-bold text-ink/40 dark:text-white/40">
+                  <span className="text-[11px] font-bold text-ink/55 dark:text-white/55">
                     {timeAgo(h.time, lang)}
                   </span>
                 </div>
@@ -199,11 +217,21 @@ export default function HistoryPanel({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDelete(h.id);
+                        if (armDeleteId === h.id) {
+                          onDelete(h.id);
+                          setArmDeleteId(null);
+                        } else {
+                          setArmDeleteId(h.id);
+                        }
                       }}
-                      title={t("delete")}
+                      title={armDeleteId === h.id ? t("clear_confirm") : t("delete")}
                       aria-label={t("delete")}
-                      className="grid h-11 w-11 place-items-center rounded-xl text-ink/35 transition hover:bg-red-500/10 hover:text-red-500 active:scale-90 dark:text-white/35"
+                      className={cn(
+                        "grid h-11 w-11 place-items-center rounded-xl transition active:scale-90",
+                        armDeleteId === h.id
+                          ? "bg-red-500 text-white shadow-lg shadow-red-500/30"
+                          : "text-ink/35 hover:bg-red-500/10 hover:text-red-500 dark:text-white/35"
+                      )}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

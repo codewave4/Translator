@@ -43,6 +43,10 @@ interface Props {
 
 const SHORT_LIST = 8;
 
+/** پوشاندن کلید برای نمایش؛ کلیدهای کوتاه طوری پوشانده می‌شوند که ابتدا و انتها روی هم نیفتند و کلید لو نرود */
+export const maskKey = (k: string): string =>
+  k.length <= 10 ? `${k.slice(0, 2)}••••` : `${k.slice(0, 6)}••••${k.slice(-4)}`;
+
 export function providerErrorMessage(
   e: unknown,
   t: ReturnType<typeof useI18n>["t"],
@@ -50,6 +54,7 @@ export function providerErrorMessage(
 ): string {
   const kind = e instanceof ProviderError ? e.kind : "generic";
   if (kind === "unauthorized") return t("n_api_unauthorized");
+  if (kind === "balance") return t("n_api_balance");
   if (kind === "ratelimit") return t("n_api_ratelimit");
   if (kind === "model") return t("n_api_model");
   if (kind === "network") return t("n_api_network", { provider: providerName });
@@ -83,6 +88,10 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
   const [freeOnly, setFreeOnly] = useState(true);
 
   const abortRef = useRef<AbortController | null>(null);
+  const testAbortRef = useRef<AbortController | null>(null);
+  const testGenRef = useRef(0);
+  const keyDraftRef = useRef("");
+  keyDraftRef.current = keyDraft;
 
   const draft = (key = keyDraft): ApiSettings => ({
     provider: provider.id,
@@ -151,7 +160,12 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
         m
       ).catch(() => setVerified(false));
     }
-    return () => abortRef.current?.abort();
+    return () => {
+      abortRef.current?.abort();
+      // تستِ در حال اجرا هم با تعویض سرویس لغو می‌شود تا نتیجه‌اش روی سرویس تازه ننشیند؛
+      // اما تعویضِ خودکارِ ناشی از تشخیص کلید (skipReset) تستِ خودش را لغو نمی‌کند
+      if (!skipResetRef.current) testAbortRef.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider.id]);
 
@@ -192,10 +206,19 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
   };
 
   const test = async () => {
+    if (testing) return;
     if (!keyDraft.trim()) {
       notify(t("n_api_empty"), "error");
       return;
     }
+    const gen = ++testGenRef.current;
+    const keyAtStart = keyDraft;
+    testAbortRef.current?.abort();
+    const testCtrl = new AbortController();
+    testAbortRef.current = testCtrl;
+    // نتیجهٔ تست فقط وقتی اعمال می‌شود که نسل، سرویس و کلید وسط راه عوض نشده باشند
+    const stale = () =>
+      testGenRef.current !== gen || keyDraftRef.current !== keyAtStart || testCtrl.signal.aborted;
     setTesting(true);
     setOkMs(null);
     try {
@@ -222,9 +245,10 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
       const pid = s.provider;
       // ۱) اول لیست مدل‌ها را از خود سرویس بگیر (کلید را هم تأیید می‌کند)
       const model = await loadModels(s, settings.models[pid] ?? "", pid);
-      if (!model) return;
+      if (!model || stale()) return;
       // ۲) بعد با مدلی که واقعاً وجود دارد، یک ترجمه کوتاه تست کن
-      const ms = await testProvider(s, undefined, model);
+      const ms = await testProvider(s, testCtrl.signal, model);
+      if (stale()) return;
       setOkMs(ms);
       setVerified(true);
       notify(t("n_api_ok", { ms: n(ms) }), "success");
@@ -430,7 +454,7 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
               <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" strokeWidth={3} />
               <span className="text-[13px] font-black text-emerald-700 dark:text-emerald-400">{t("api_key_verified")}</span>
               <span className="font-mono text-[12px] text-ink/50 dark:text-white/50" dir="ltr">
-                {keyDraft.slice(0, 6)}••••{keyDraft.slice(-4)}
+                {maskKey(keyDraft)}
               </span>
               {okMs !== null && (
                 <span className="text-[11px] font-bold text-emerald-600/80 dark:text-emerald-400/80">({n(okMs)} ms)</span>

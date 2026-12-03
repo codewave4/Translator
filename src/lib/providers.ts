@@ -4,6 +4,8 @@
    کلیدها فقط در localStorage مرورگر کاربر ذخیره می‌شوند.
    ============================================================ */
 
+import { writeLS } from "./storage";
+
 export type ProviderId =
   | "gemini"
   | "openai"
@@ -48,7 +50,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: true,
     keyUrl: "https://aistudio.google.com/app/apikey",
     keyHint: "AIza…",
-    models: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite"],
+    models: ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
     color: "#4285F4",
   },
   {
@@ -67,7 +69,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: true,
     keyUrl: "https://console.groq.com/keys",
     keyHint: "gsk_…",
-    models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-20b", "qwen/qwen3-32b"],
+    models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
     endpoint: "https://api.groq.com/openai/v1/chat/completions",
     color: "#F55036",
   },
@@ -107,7 +109,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: true,
     keyUrl: "https://cloud.cerebras.ai/",
     keyHint: "csk-…",
-    models: ["llama-3.3-70b", "llama3.1-8b", "qwen-3-32b"],
+    models: ["gpt-oss-120b", "qwen-3.8-27b"],
     endpoint: "https://api.cerebras.ai/v1/chat/completions",
     color: "#F15A29",
     keyPattern: /^csk-[A-Za-z0-9_-]{20,}$/,
@@ -119,7 +121,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: false,
     keyUrl: "https://console.x.ai/",
     keyHint: "xai-…",
-    models: ["grok-3-mini", "grok-3", "grok-4"],
+    models: ["grok-4.3", "grok-4.7"],
     endpoint: "https://api.x.ai/v1/chat/completions",
     color: "#111111",
     keyPattern: /^xai-[A-Za-z0-9]{20,}$/,
@@ -148,8 +150,7 @@ export const PROVIDERS: ProviderInfo[] = [
     keyUrl: "https://api.together.xyz/settings/api-keys",
     keyHint: "tgp_v1_… / hex",
     models: [
-      "meta-llama/Llama-3.3-70B-Instruct-Turbo-Free",
-      "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+      "meta-models/Muse-Glimmer-30B",
       "Qwen/Qwen2.5-72B-Instruct-Turbo",
     ],
     endpoint: "https://api.together.xyz/v1/chat/completions",
@@ -250,14 +251,24 @@ export interface ApiSettings {
 
 const KEY = "salam-tr-api-v1";
 
+/** فقط مقادیر رشته‌ای نقشه نگه داشته می‌شوند؛ مقدار خراب/دست‌کاری‌شده ساکت دور ریخته می‌شود */
+function stringMap(v: unknown): Partial<Record<ProviderId, string>> {
+  if (!v || typeof v !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof val === "string") out[k] = val;
+  }
+  return out as Partial<Record<ProviderId, string>>;
+}
+
 export function loadApiSettings(): ApiSettings {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
     if (v && typeof v === "object") {
       return {
         provider: isProviderId(v.provider) ? v.provider : "gemini",
-        keys: v.keys && typeof v.keys === "object" ? v.keys : {},
-        models: v.models && typeof v.models === "object" ? v.models : {},
+        keys: stringMap(v.keys),
+        models: stringMap(v.models),
         tone: isToneId(v.tone) ? v.tone : "default",
       };
     }
@@ -268,11 +279,7 @@ export function loadApiSettings(): ApiSettings {
 }
 
 export function saveApiSettings(s: ApiSettings) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(s));
-  } catch {
-    /* noop */
-  }
+  writeLS(KEY, JSON.stringify(s));
 }
 
 export const activeKey = (s: ApiSettings): string => (s.keys[s.provider] ?? "").trim();
@@ -287,7 +294,7 @@ export function shortModel(model: string): string {
 
 /* ---------------- خطاها ---------------- */
 
-export type ProviderErrorKind = "unauthorized" | "ratelimit" | "model" | "network" | "generic";
+export type ProviderErrorKind = "unauthorized" | "ratelimit" | "balance" | "model" | "network" | "generic";
 
 export class ProviderError extends Error {
   kind: ProviderErrorKind;
@@ -301,7 +308,8 @@ const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
 
 function kindFromStatus(status: number): ProviderErrorKind {
   if (status === 401 || status === 403) return "unauthorized";
-  if (status === 429 || status === 402) return "ratelimit";
+  if (status === 402) return "balance";
+  if (status === 429) return "ratelimit";
   if (status === 404) return "model";
   return "generic";
 }
@@ -335,7 +343,12 @@ function buildPrompt(src: string, tgt: string, tone: ToneId = "default"): string
 
 /** پاک‌سازی خروجی مدل: حذف گیومه‌ها، برچسب‌ها و بلوک‌های تفکر */
 function clean(out: string): string {
-  let s = out.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  let s = out
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
+    // بلوک تفکرِ ناتمام در انتهای پاسخ هم نباید به کاربر برسد
+    .replace(/<think(?:ing)?>[\s\S]*$/i, "")
+    .trim();
   s = s.replace(/^(translation|ترجمه)\s*[:：]\s*/i, "");
   if (/^```[\s\S]*```$/.test(s)) s = s.replace(/^```[a-z]*\n?/i, "").replace(/```$/, "").trim();
   if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("«") && s.endsWith("»"))) {
@@ -346,16 +359,95 @@ function clean(out: string): string {
 
 /* ---------------- فراخوانی سرویس‌ها ---------------- */
 
-async function doFetch(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+/** متن پاسخ مدل: رشتهٔ ساده یا آرایهٔ بخش‌ها (content parts) — هر دو پذیرفته می‌شود */
+export function extractText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object") {
+          const t = (part as { text?: unknown }).text;
+          return typeof t === "string" ? t : "";
+        }
+        return "";
+      })
+      .join("");
+  }
+  return "";
+}
+
+/** ترکیب چند AbortSignal؛ در نبود AbortSignal.any (سافاری قدیمی) ترکیب دستی */
+export function combineSignals(signals: AbortSignal[]): AbortSignal {
+  if (signals.length === 1) return signals[0];
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
+    try {
+      return AbortSignal.any(signals);
+    } catch {
+      /* ترکیب دستی پایین */
+    }
+  }
+  const c = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      c.abort();
+      break;
+    }
+    s.addEventListener("abort", () => c.abort(), { once: true });
+  }
+  return c.signal;
+}
+
+/** سیگنال مهلت زمانی؛ در نبود AbortSignal.timeout با تایمر ساخته می‌شود */
+export function timeoutSignalMs(ms: number): AbortSignal {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    try {
+      return AbortSignal.timeout(ms);
+    } catch {
+      /* مسیر جایگزین پایین */
+    }
+  }
+  const c = new AbortController();
+  setTimeout(() => {
+    try {
+      c.abort(new DOMException("The operation timed out.", "TimeoutError"));
+    } catch {
+      c.abort();
+    }
+  }, ms);
+  return c.signal;
+}
+
+const FETCH_TIMEOUT_MS = 30000;
+
+async function doFetch(
+  url: string,
+  init: RequestInit,
+  signal?: AbortSignal,
+  opts?: { stream?: boolean }
+): Promise<Response> {
   // فقط GET تکرار می‌شود؛ تکرار خودکار POST ممکن است درخواست رسیده را دوباره بفرستد و هزینهٔ مضاعف بسازد
   const attempts = !init.method || init.method.toUpperCase() === "GET" ? 2 : 1;
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < attempts; attempt++) {
+    // مهلت ۳۰ ثانیه فقط تا رسیدن هدرهاست؛ در حالت استریم، بعد از هدرها برداشته
+    // می‌شود تا پاسخ‌های طولانی وسط راه قطع نشوند (قبلاً کل استریم را می‌کشت)
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      try {
+        ctrl.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      } catch {
+        ctrl.abort();
+      }
+    }, FETCH_TIMEOUT_MS);
+    const parts: AbortSignal[] = [ctrl.signal];
+    if (signal) parts.push(signal);
     try {
-      const t = AbortSignal.timeout(30000);
-      const s = signal ? AbortSignal.any([signal, t]) : t;
-      return await fetch(url, { ...init, signal: s });
+      const res = await fetch(url, { ...init, signal: combineSignals(parts) });
+      if (opts?.stream) clearTimeout(timer);
+      return res;
     } catch (e) {
+      clearTimeout(timer);
       if (isAbort(e)) throw e;
       lastErr = e;
       if (attempt === 0 && attempts > 1) await new Promise((r) => setTimeout(r, 800));
@@ -398,6 +490,7 @@ async function chatCompletion(
       body: JSON.stringify({
         model,
         temperature: 0.2,
+        max_tokens: 8192,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -412,8 +505,8 @@ async function chatCompletion(
     throw new ProviderError(kind, msg);
   }
   const data = await res.json().catch(() => null);
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new ProviderError("generic");
+  const text = extractText(data?.choices?.[0]?.message?.content);
+  if (!text.trim()) throw new ProviderError("generic");
   return text;
 }
 
@@ -436,7 +529,7 @@ async function gemini(
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { temperature: 0.2 },
+        generationConfig: { temperature: 0.2, maxOutputTokens: 8192 },
       }),
     },
     signal
@@ -513,45 +606,37 @@ async function readSse(
   const dec = new TextDecoder();
   let buf = "";
   let full = "";
+  // رویدادها با خط خالی جدا می‌شوند و data: چندخطیِ یک رویداد به هم چسبانده می‌شود
+  const handleEvent = (rawEvent: string) => {
+    const dataLines = rawEvent
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => l.slice(5).trim());
+    if (!dataLines.length) return;
+    const payload = dataLines.join("\n");
+    if (!payload || payload === "[DONE]") return;
+    try {
+      const piece = extract(JSON.parse(payload));
+      if (piece) {
+        full += piece;
+        onToken(piece);
+      }
+    } catch {
+      /* تکه ناقص JSON — رد می‌شود */
+    }
+  };
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
     buf += dec.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() ?? "";
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
-      try {
-        const piece = extract(JSON.parse(payload));
-        if (piece) {
-          full += piece;
-          onToken(piece);
-        }
-      } catch {
-        /* تکه ناقص JSON — رد می‌شود */
-      }
-    }
+    const events = buf.split(/\r?\n\r?\n/);
+    buf = events.pop() ?? "";
+    for (const ev of events) handleEvent(ev);
   }
   buf += dec.decode();
-  // آخرین تکه اگر بدون خطِ جدید مانده باشد هم پردازش می‌شود
-  const tail = buf.trim();
-  if (tail.startsWith("data:")) {
-    const payload = tail.slice(5).trim();
-    if (payload && payload !== "[DONE]") {
-      try {
-        const piece = extract(JSON.parse(payload));
-        if (piece) {
-          full += piece;
-          onToken(piece);
-        }
-      } catch {
-        /* تکه ناقص JSON — رد می‌شود */
-      }
-    }
-  }
+  // آخرین رویداد اگر بدون خط خالیِ پایانی مانده باشد هم پردازش می‌شود
+  if (buf.trim()) handleEvent(buf);
   return full;
 }
 
@@ -563,15 +648,23 @@ export async function providerChat(
   settings: ApiSettings,
   history: ChatMessage[],
   onToken: (t: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onMeta?: (info: { truncated: boolean }) => void
 ): Promise<string> {
   const p = providerById(settings.provider);
   const key = activeKey(settings);
   const model = activeModel(settings);
   if (!key) throw new ProviderError("unauthorized");
-  const msgs = history.slice(-CHAT_HISTORY_LIMIT);
+  const sliced = history.slice(-CHAT_HISTORY_LIMIT);
   // گفتگو باید با پیام کاربر شروع شود؛ پیام دستیار در ابتدای برش حذف می‌شود (جمنای آن را رد می‌کند)
-  while (msgs.length > 0 && msgs[0].role !== "user") msgs.shift();
+  while (sliced.length > 0 && sliced[0].role !== "user") sliced.shift();
+  // پیام‌های هم‌نقشِ پشت‌سرهم ادغام می‌شوند؛ جمنای نقش‌های غیرمتناوب را رد می‌کند
+  const msgs: ChatMessage[] = [];
+  for (const m of sliced) {
+    const last = msgs[msgs.length - 1];
+    if (last && last.role === m.role) last.content += "\n" + m.content;
+    else msgs.push({ ...m });
+  }
 
   if (p.id === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -588,27 +681,34 @@ export async function providerChat(
             role: m.role === "assistant" ? "model" : "user",
             parts: [{ text: m.content }],
           })),
-          generationConfig: { temperature: 0.7 },
+          generationConfig: { temperature: 0.7, maxOutputTokens: 4096 },
         }),
       },
-      signal
+      signal,
+      { stream: true }
     );
     if (!res.ok) {
       const msg = await readError(res);
       const kind = res.status === 400 && /api key/i.test(msg) ? "unauthorized" : kindFromStatus(res.status);
       throw new ProviderError(kind, msg);
     }
+    let geminiFinish = "";
     const full = await readSse(
       res,
       (j) => {
-        const parts = (j as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] })
-          ?.candidates?.[0]?.content?.parts;
+        const cand = (
+          j as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[] }
+        )?.candidates?.[0];
+        if (cand?.finishReason) geminiFinish = cand.finishReason;
+        const parts = cand?.content?.parts;
         // بخش‌های «تفکر» مدل نمایش داده نمی‌شوند
         return Array.isArray(parts) ? parts.filter((x) => !x.thought).map((x) => x.text ?? "").join("") : "";
       },
       onToken
     );
     if (!full.trim()) throw new ProviderError("generic");
+    // سقف توکن یا فیلتر ایمنی = پاسخ ناتمام؛ به کاربر اعلام می‌شود
+    onMeta?.({ truncated: geminiFinish === "MAX_TOKENS" || geminiFinish === "SAFETY" });
     return full;
   }
 
@@ -629,11 +729,13 @@ export async function providerChat(
       body: JSON.stringify({
         model,
         temperature: 0.7,
+        max_tokens: 4096,
         stream: true,
         messages: [{ role: "system", content: CHAT_SYSTEM }, ...msgs],
       }),
     },
-    signal
+    signal,
+    { stream: true }
   );
   if (!res.ok) {
     const msg = await readError(res);
@@ -645,16 +747,18 @@ export async function providerChat(
   if (!ctype.includes("text/event-stream")) {
     // سرویس استریم نداد؛ پاسخ یک‌جا
     const data = await res.json().catch(() => null);
-    const rawText = data?.choices?.[0]?.message?.content;
-    if (typeof rawText !== "string" || !rawText.trim()) throw new ProviderError("generic");
-    const text = rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    const rawText = extractText(data?.choices?.[0]?.message?.content);
+    if (!rawText.trim()) throw new ProviderError("generic");
+    const text = clean(rawText);
     if (!text) throw new ProviderError("generic");
+    onMeta?.({ truncated: data?.choices?.[0]?.finish_reason === "length" });
     onToken(text);
     return text;
   }
 
   // بلوک‌های <think> مدل‌های استدلالی نه زنده نشان داده می‌شوند نه ذخیره
   let shown = "";
+  let finishReason = "";
   const thinkFilter = createThinkFilter((t) => {
     shown += t;
     onToken(t);
@@ -662,13 +766,17 @@ export async function providerChat(
   await readSse(
     res,
     (j) => {
-      const d = (j as { choices?: { delta?: { content?: string | null } }[] })?.choices?.[0]?.delta;
-      return typeof d?.content === "string" ? d.content : "";
+      const ch = (j as { choices?: { delta?: { content?: unknown }; finish_reason?: string | null }[] })
+        ?.choices?.[0];
+      if (ch?.finish_reason) finishReason = ch.finish_reason;
+      return extractText(ch?.delta?.content);
     },
     thinkFilter.push
   );
   thinkFilter.flush();
   if (!shown.trim()) throw new ProviderError("generic");
+  // finish_reason=length یعنی پاسخ به‌خاطر سقف توکن بریده شده؛ ناتمام علامت می‌خورد
+  onMeta?.({ truncated: finishReason === "length" });
   return shown.trim();
 }
 
@@ -677,35 +785,46 @@ export async function providerChat(
  * برچسبی که بین دو تکه نصف شده باشد هم درست تشخیص داده می‌شود.
  */
 function createThinkFilter(out: (t: string) => void) {
-  const OPEN = "<think>";
-  const CLOSE = "</think>";
+  const OPENS = ["<thinking>", "<think>"];
   let buf = "";
-  let inside = false;
+  let closeTag = "";
 
   const drain = (final: boolean) => {
     for (;;) {
-      if (inside) {
-        const end = buf.indexOf(CLOSE);
+      const lc = buf.toLowerCase();
+      if (closeTag) {
+        const end = lc.indexOf(closeTag);
         if (end === -1) {
           // فقط دمِ احتمالیِ برچسب پایانی نگه داشته می‌شود
-          buf = final ? "" : buf.slice(-(CLOSE.length - 1));
+          buf = final ? "" : buf.slice(-(closeTag.length - 1));
           return;
         }
-        buf = buf.slice(end + CLOSE.length);
-        inside = false;
+        buf = buf.slice(end + closeTag.length);
+        closeTag = "";
       } else {
-        const start = buf.indexOf(OPEN);
+        // هر دو شکل برچسب (<think> و <thinking>) و هر بزرگی/کوچکی حروف پشتیبانی می‌شود
+        let start = -1;
+        let openTag = "";
+        for (const tag of OPENS) {
+          const i = lc.indexOf(tag);
+          if (i !== -1 && (start === -1 || i < start)) {
+            start = i;
+            openTag = tag;
+          }
+        }
         if (start === -1) {
           if (final) {
             if (buf) out(buf);
             buf = "";
           } else {
-            // انتهای بافر ممکن است ابتدای نصفهٔ <think> باشد؛ همان تکه نگه داشته می‌شود
+            // انتهای بافر ممکن است ابتدای نصفهٔ برچسب باشد؛ همان تکه نگه داشته می‌شود
             let hold = 0;
-            for (let k = Math.min(OPEN.length - 1, buf.length); k > 0; k--) {
-              if (buf.endsWith(OPEN.slice(0, k))) {
-                hold = k;
-                break;
+            for (const tag of OPENS) {
+              for (let k = Math.min(tag.length - 1, buf.length); k > 0; k--) {
+                if (lc.endsWith(tag.slice(0, k))) {
+                  hold = Math.max(hold, k);
+                  break;
+                }
               }
             }
             if (buf.length > hold) out(buf.slice(0, buf.length - hold));
@@ -714,8 +833,8 @@ function createThinkFilter(out: (t: string) => void) {
           return;
         }
         if (start > 0) out(buf.slice(0, start));
-        buf = buf.slice(start + OPEN.length);
-        inside = true;
+        buf = buf.slice(start + openTag.length);
+        closeTag = openTag === "<thinking>" ? "</thinking>" : "</think>";
       }
     }
   };
@@ -754,13 +873,13 @@ export function recommendedModel(p: ProviderId, ids: string[]): string {
   const prefs: Record<ProviderId, RegExp[]> = {
     gemini: [/^gemini-2\.5-flash$/, /^gemini-2\.\d-flash$/, /flash-lite/, /flash/],
     openai: [/^gpt-4o-mini$/, /^gpt-4\.1-mini$/, /mini/, /^gpt-4o$/],
-    groq: [/llama-3\.3-70b-versatile/, /llama-3\.1-8b-instant/, /llama/],
+    groq: [/gpt-oss-120b/, /gpt-oss-20b/, /gpt-oss/],
     openrouter: [/llama-3\.3-70b-instruct:free/, /gemini.*flash.*:free/, /:free$/],
     mistral: [/^mistral-small-latest$/, /open-mistral-nemo/, /small/],
     deepseek: [/^deepseek-chat$/, /chat/],
-    cerebras: [/llama-3\.3-70b/, /llama3\.1-8b/, /llama/],
-    together: [/Llama-3\.3-70B-Instruct-Turbo-Free/i, /-Free$/i, /Llama-3\.3-70B/i, /llama/i],
-    xai: [/^grok-3-mini$/, /mini/, /^grok-3$/, /grok/],
+    cerebras: [/^gpt-oss-120b$/, /^qwen-3\.8-27b$/, /gpt-oss/],
+    together: [/Muse-Glimmer/i, /-Free$/i, /llama/i],
+    xai: [/^grok-4\.3$/, /^grok-4\.7$/, /grok/],
     fireworks: [/llama-v3p3-70b-instruct/, /llama-v3p1-8b-instruct/, /llama/],
     sambanova: [/Meta-Llama-3\.3-70B-Instruct/, /Llama-3\.1-8B/, /Llama/],
   };

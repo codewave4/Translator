@@ -34,7 +34,7 @@ import {
   type ProviderChoice,
 } from "../lib/providers";
 import type { Notify } from "../lib/translator";
-import { useI18n } from "../lib/i18n";
+import { useI18n , labelFor } from "../lib/i18n";
 import { cn } from "../utils/cn";
 
 interface Props {
@@ -755,7 +755,7 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
                               : "bg-white text-ink/55 ring-1 ring-pine-900/10 hover:text-pine-950 dark:bg-white/8 dark:text-white/55 dark:ring-white/10 dark:hover:text-white"
                           )}
                         >
-                          {tone.label[lang]}
+                          {labelFor(lang, tone.label)}
                         </button>
                       );
                     })}

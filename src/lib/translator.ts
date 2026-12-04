@@ -13,6 +13,7 @@ import {
   timeoutSignalMs,
   type ApiSettings,
 } from "./providers";
+import { offlineTranslateChunk } from "./offline";
 import { readLS, writeLS } from "./storage";
 
 export type UiLangCode = "fa" | "en" | "zh" | "ru";
@@ -81,8 +82,8 @@ export const toFa = (value: string | number): string =>
 
 /* ---------------- موتورهای ترجمه ---------------- */
 
-export type Engine = "google" | "mymemory" | "custom" | "auto";
-export type EngineUsed = "google" | "mymemory" | "custom";
+export type Engine = "google" | "mymemory" | "custom" | "auto" | "offline";
+export type EngineUsed = "google" | "mymemory" | "custom" | "offline";
 
 export interface EngineInfo {
   id: Engine;
@@ -107,6 +108,11 @@ export const ENGINES: EngineInfo[] = [
     desc: { fa: "کلید تو ← گوگل ← MyMemory", en: "Your key → Google → MyMemory" },
   },
   {
+    id: "offline",
+    label: { fa: "آفلاین", en: "Offline" },
+    desc: { fa: "ترجمه روی خود گوشی، بدون اینترنت (فقط داخل اپ)", en: "On-device translation, no internet (app only)" },
+  },
+  {
     id: "custom",
     label: { fa: "کلید اختصاصی", en: "Your API key" },
     desc: { fa: "OpenAI، Gemini، Groq و…", en: "OpenAI, Gemini, Groq…" },
@@ -116,6 +122,7 @@ export const ENGINES: EngineInfo[] = [
 export const engineName = (e: EngineUsed, lang: UiLangCode = "fa", providerName?: string): string => {
   if (e === "google") return lang === "fa" ? "گوگل" : "Google";
   if (e === "mymemory") return "MyMemory";
+  if (e === "offline") return lang === "fa" ? "آفلاین" : "Offline";
   return providerName ?? (lang === "fa" ? "مدل اختصاصی" : "Custom model");
 };
 
@@ -670,7 +677,13 @@ async function runEngine(
   const nonLatin = (text.match(/[^\u0000-\u00FF]/g) || []).length;
   const googleChunkSize = nonLatin > text.length * 0.3 ? 400 : GOOGLE_CHUNK;
   const chunkSize =
-    engine === "google" ? googleChunkSize : engine === "custom" ? CUSTOM_CHUNK : MYMEMORY_CHUNK;
+    engine === "google"
+      ? googleChunkSize
+      : engine === "custom"
+        ? CUSTOM_CHUNK
+        : engine === "offline"
+          ? 1000
+          : MYMEMORY_CHUNK;
   const parts = chunkText(text, chunkSize);
   const total = parts.filter((p) => !/^\n+$/.test(p)).length || 1;
   opts.onProgress?.(0, total);
@@ -694,6 +707,8 @@ async function runEngine(
       if (!opts.api || !hasActiveKey(opts.api)) throw new ProviderError("unauthorized");
       const out = await providerTranslate(opts.api, p, src, tgt, opts.signal);
       r = { text: out, detected: guessed, alternatives: [] };
+    } else if (engine === "offline") {
+      r = { text: await offlineTranslateChunk(p, guessed, tgt), detected: guessed, alternatives: [] };
     } else {
       r = await myMemoryChunk(p, guessed, tgt, opts.email || undefined, opts.signal);
     }

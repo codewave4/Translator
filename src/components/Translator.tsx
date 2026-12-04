@@ -70,7 +70,6 @@ import {
   type Notify,
   type Stats,
 } from "../lib/translator";
-import { ensureOfflineModel, isNativeApp, offlineSupported } from "../lib/offline";
 import { useI18n , labelFor } from "../lib/i18n";
 import { removeLS } from "../lib/storage";
 import { exportTranslationPdf } from "../lib/pdf";
@@ -525,18 +524,12 @@ export default function Translator({
   notify,
   openApiSignal = 0,
   active = true,
-  appMode = false,
-  restoreRequest = null,
 }: {
   notify: Notify;
   /** هر بار که عوض شود، موتور «کلید اختصاصی» انتخاب و پنل کلید باز می‌شود (از تب چت) */
   openApiSignal?: number;
   /** تب مترجم فعال است؛ چون تب‌ها همیشه سوارند، هنگام ترک تب صدا و میکروفون متوقف می‌شوند */
   active?: boolean;
-  /** داخل اپ اندروید: تاریخچه بخش جدا (تب خودش) است و این‌جا رندر نمی‌شود */
-  appMode?: boolean;
-  /** «استفادهٔ مجدد» از تب تاریخچهٔ اپ: آیتم درخواستی این‌جا اعمال می‌شود */
-  restoreRequest?: { item: HistoryItem; seq: number } | null;
 }) {
   const i18n = useI18n();
   const { t, n, ln, lang } = i18n;
@@ -757,31 +750,6 @@ export default function Translator({
         notify(t("api_need_key"), "error");
         setShowApi(true);
         return;
-      }
-
-      if (engine === "offline") {
-        const effSrc = source === "auto" ? detectLang(value) : source;
-        if (!offlineSupported(effSrc) || !offlineSupported(target)) {
-          abortRef.current = null;
-          setLoading(false);
-          notify(t("err_offline_lang"), "error");
-          return;
-        }
-        let ready = false;
-        try {
-          ready = await ensureOfflineModel(effSrc, target, () =>
-            notify(t("dl_offline_model"), "info")
-          );
-        } catch {
-          ready = false;
-        }
-        if (!ready) {
-          abortRef.current = null;
-          setLoading(false);
-          notify(t("err_offline_nomodel"), "error");
-          return;
-        }
-        if (ctrl.signal.aborted) return;
       }
 
       setLoading(true);
@@ -1289,11 +1257,6 @@ export default function Translator({
     speak(text, langByCode(tgt).speech, () => setCmpSpeaking(null));
   };
 
-  /* در اپ، تاریخچه در تب جدا ویرایش می‌شود؛ با برگشتن به این تب تازه خوانده می‌شود */
-  useEffect(() => {
-    if (appMode && active) setHistory(loadHistory());
-  }, [appMode, active]);
-
   const restore = (item: HistoryItem) => {
     stopSpeak();
     setSpeaking(null);
@@ -1336,15 +1299,6 @@ export default function Translator({
     saveHistory([]);
     notify(t("n_history_cleared"), "success");
   };
-
-  /* «استفادهٔ مجدد» از تب تاریخچهٔ اپ */
-  const restoreSeqRef = useRef(0);
-  useEffect(() => {
-    if (restoreRequest && restoreRequest.seq !== restoreSeqRef.current) {
-      restoreSeqRef.current = restoreRequest.seq;
-      restore(restoreRequest.item);
-    }
-  }, [restoreRequest]);
 
   const words = useMemo(
     () => (input.trim() ? input.trim().split(/\s+/).length : 0),
@@ -1418,7 +1372,7 @@ export default function Translator({
             {t("engine_title")}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {ENGINES.filter((e) => e.id !== "offline" || isNativeApp()).map((e) => {
+            {ENGINES.map((e) => {
               const active = engine === e.id;
               const isCustom = e.id === "custom";
               const keyReady = hasActiveKey(api);
@@ -1950,17 +1904,15 @@ export default function Translator({
         ))}
       </div>
 
-      {/* history — در اپ تب جدای خودش است */}
-      {!appMode && (
-        <HistoryPanel
-          items={history}
-          onRestore={restore}
-          onToggleFav={toggleFav}
-          onDelete={deleteItem}
-          onClear={clearHistory}
-          notify={notify}
-        />
-      )}
+      {/* history */}
+      <HistoryPanel
+        items={history}
+        onRestore={restore}
+        onToggleFav={toggleFav}
+        onDelete={deleteItem}
+        onClear={clearHistory}
+        notify={notify}
+      />
 
       <AnimatePresence>
         {voiceSheet && (

@@ -24,8 +24,6 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install dependencies
         run: npm install
 
@@ -39,7 +37,8 @@ jobs:
         run: |
           SDK=$(grep -o "compileSdkVersion = [0-9]*" android/variables.gradle | grep -o "[0-9]*" | head -1)
           echo "compileSdk=$SDK"
-          sdkmanager "platforms;android-$SDK" "build-tools;$SDK.0.0" || true
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-$SDK" "build-tools;$SDK.0.0"
 
       - name: Decode signing key
         env:

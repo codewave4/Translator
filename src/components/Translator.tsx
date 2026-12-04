@@ -70,6 +70,7 @@ import {
   type Notify,
   type Stats,
 } from "../lib/translator";
+import { ensureOfflineModel, isNativeApp, offlineSupported } from "../lib/offline";
 import { useI18n , labelFor } from "../lib/i18n";
 import { removeLS } from "../lib/storage";
 import { exportTranslationPdf } from "../lib/pdf";
@@ -752,6 +753,31 @@ export default function Translator({
         return;
       }
 
+      if (engine === "offline") {
+        const effSrc = source === "auto" ? detectLang(value) : source;
+        if (!offlineSupported(effSrc) || !offlineSupported(target)) {
+          abortRef.current = null;
+          setLoading(false);
+          notify(t("err_offline_lang"), "error");
+          return;
+        }
+        let ready = false;
+        try {
+          ready = await ensureOfflineModel(effSrc, target, () =>
+            notify(t("dl_offline_model"), "info")
+          );
+        } catch {
+          ready = false;
+        }
+        if (!ready) {
+          abortRef.current = null;
+          setLoading(false);
+          notify(t("err_offline_nomodel"), "error");
+          return;
+        }
+        if (ctrl.signal.aborted) return;
+      }
+
       setLoading(true);
       setProgress({ done: 0, total: 1 });
       try {
@@ -1372,7 +1398,7 @@ export default function Translator({
             {t("engine_title")}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {ENGINES.map((e) => {
+            {ENGINES.filter((e) => e.id !== "offline" || isNativeApp()).map((e) => {
               const active = engine === e.id;
               const isCustom = e.id === "custom";
               const keyReady = hasActiveKey(api);

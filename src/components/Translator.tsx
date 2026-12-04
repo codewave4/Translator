@@ -525,12 +525,18 @@ export default function Translator({
   notify,
   openApiSignal = 0,
   active = true,
+  appMode = false,
+  restoreRequest = null,
 }: {
   notify: Notify;
   /** هر بار که عوض شود، موتور «کلید اختصاصی» انتخاب و پنل کلید باز می‌شود (از تب چت) */
   openApiSignal?: number;
   /** تب مترجم فعال است؛ چون تب‌ها همیشه سوارند، هنگام ترک تب صدا و میکروفون متوقف می‌شوند */
   active?: boolean;
+  /** داخل اپ اندروید: تاریخچه بخش جدا (تب خودش) است و این‌جا رندر نمی‌شود */
+  appMode?: boolean;
+  /** «استفادهٔ مجدد» از تب تاریخچهٔ اپ: آیتم درخواستی این‌جا اعمال می‌شود */
+  restoreRequest?: { item: HistoryItem; seq: number } | null;
 }) {
   const i18n = useI18n();
   const { t, n, ln, lang } = i18n;
@@ -1283,6 +1289,11 @@ export default function Translator({
     speak(text, langByCode(tgt).speech, () => setCmpSpeaking(null));
   };
 
+  /* در اپ، تاریخچه در تب جدا ویرایش می‌شود؛ با برگشتن به این تب تازه خوانده می‌شود */
+  useEffect(() => {
+    if (appMode && active) setHistory(loadHistory());
+  }, [appMode, active]);
+
   const restore = (item: HistoryItem) => {
     stopSpeak();
     setSpeaking(null);
@@ -1325,6 +1336,15 @@ export default function Translator({
     saveHistory([]);
     notify(t("n_history_cleared"), "success");
   };
+
+  /* «استفادهٔ مجدد» از تب تاریخچهٔ اپ */
+  const restoreSeqRef = useRef(0);
+  useEffect(() => {
+    if (restoreRequest && restoreRequest.seq !== restoreSeqRef.current) {
+      restoreSeqRef.current = restoreRequest.seq;
+      restore(restoreRequest.item);
+    }
+  }, [restoreRequest]);
 
   const words = useMemo(
     () => (input.trim() ? input.trim().split(/\s+/).length : 0),
@@ -1930,15 +1950,17 @@ export default function Translator({
         ))}
       </div>
 
-      {/* history */}
-      <HistoryPanel
-        items={history}
-        onRestore={restore}
-        onToggleFav={toggleFav}
-        onDelete={deleteItem}
-        onClear={clearHistory}
-        notify={notify}
-      />
+      {/* history — در اپ تب جدای خودش است */}
+      {!appMode && (
+        <HistoryPanel
+          items={history}
+          onRestore={restore}
+          onToggleFav={toggleFav}
+          onDelete={deleteItem}
+          onClear={clearHistory}
+          notify={notify}
+        />
+      )}
 
       <AnimatePresence>
         {voiceSheet && (

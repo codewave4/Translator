@@ -37,8 +37,10 @@ jobs:
         run: |
           SDK=$(grep -o "compileSdkVersion = [0-9]*" android/variables.gradle | grep -o "[0-9]*" | head -1)
           echo "compileSdk=$SDK"
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-$SDK" "build-tools;$SDK.0.0"
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-$SDK" "build-tools;$SDK.0.0"
 
       - name: Decode signing key
         env:

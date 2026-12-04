@@ -69,7 +69,7 @@ import {
   type Notify,
   type Stats,
 } from "../lib/translator";
-import { useI18n } from "../lib/i18n";
+import { useI18n , labelFor } from "../lib/i18n";
 import { removeLS } from "../lib/storage";
 import { exportTranslationPdf } from "../lib/pdf";
 import { cn } from "../utils/cn";
@@ -362,7 +362,7 @@ function CompareCard({
     eng === "custom" ? t("cmp_ai") : engineName(eng, lang);
   const subOf = (eng: EngineUsed) => {
     if (eng === "custom") return `${providerName} · ${modelLabel} · ${t("cmp_with_key")}`;
-    return ENGINES.find((e) => e.id === eng)?.desc[lang] ?? "";
+    return labelFor(lang, ENGINES.find((e) => e.id === eng)?.desc);
   };
   const smallBtn =
     "grid h-11 w-11 place-items-center rounded-xl bg-pine-950/5 text-pine-800 transition hover:bg-pine-950/10 active:scale-95 dark:bg-white/8 dark:text-white dark:hover:bg-white/15";
@@ -614,6 +614,16 @@ export default function Translator({
     removeLS("salam-tr-draft");
   }, []);
   // با رفتن به تب دیگر، پخش صدا و میکروفون متوقف می‌شوند
+    // بازگشت از صفحهٔ تنظیمات: ترجیحاتی که آن‌جا عوض شده (ترجمهٔ خودکار، پاک‌سازی تاریخچه) تازه خوانده شود
+  const wasActiveRef = useRef(false);
+  useEffect(() => {
+    if (active && !wasActiveRef.current) {
+      setAuto(store.get("salam-tr-auto", "1") === "1");
+      setHistory(loadHistory());
+    }
+    wasActiveRef.current = active;
+  }, [active]);
+
   useEffect(() => {
     if (active) return;
     stopSpeak();
@@ -668,6 +678,8 @@ export default function Translator({
     eng: EngineUsed,
     replaceTop = false
   ) => {
+    // اگر کاربر ذخیرهٔ تاریخچه را در تنظیمات خاموش کرده باشد، چیزی ثبت نمی‌شود
+    if (store.get("salam-tr-savehist", "1") !== "1") return;
     setHistory((prev) => {
       const sameTop =
         prev[0]?.sourceText === sourceText &&
@@ -1349,7 +1361,7 @@ export default function Translator({
                       provider: providerById(api.provider).name,
                       model: shortModel(activeModel(api)),
                     })
-                  : e.desc[lang];
+                  : labelFor(lang, e.desc);
               return (
                 <div
                   key={e.id}
@@ -1383,7 +1395,7 @@ export default function Translator({
                           active ? "text-pine-950 dark:text-white" : "text-ink/75 dark:text-white/75"
                         )}
                       >
-                        {e.label[lang]}
+                        {labelFor(lang, e.label)}
                       </span>
                       <span
                         className="hidden truncate text-[11px] font-medium text-ink/45 sm:block dark:text-white/45"
@@ -1548,7 +1560,7 @@ export default function Translator({
                     })}
                     {usedEngine === "custom" &&
                       api.tone !== "default" &&
-                      ` · ${t("tone_via", { tone: TONES.find((x) => x.id === api.tone)?.label[lang] ?? "" })}`}
+                      ` · ${t("tone_via", { tone: labelFor(lang, TONES.find((x) => x.id === api.tone)?.label) })}`}
                   </span>
                 )}
               </span>
@@ -1641,7 +1653,7 @@ export default function Translator({
                   })}
                   {usedEngine === "custom" &&
                     api.tone !== "default" &&
-                    ` · ${t("tone_via", { tone: TONES.find((x) => x.id === api.tone)?.label[lang] ?? "" })}`}
+                    ` · ${t("tone_via", { tone: labelFor(lang, TONES.find((x) => x.id === api.tone)?.label) })}`}
                 </span>
               </div>
             )}

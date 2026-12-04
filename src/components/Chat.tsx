@@ -81,6 +81,8 @@ const isRtl = (s: string) => {
 };
 
 interface Props {
+  /** در اپ: چت تمام‌صفحه است (بدون قاب و حاشیهٔ صفحهٔ وب) */
+  appMode?: boolean;
   notify: Notify;
   /** باز کردن مترجم + پنل کلید */
   onSetupKey: () => void;
@@ -88,7 +90,7 @@ interface Props {
   active: boolean;
 }
 
-export default function Chat({ notify, onSetupKey, active }: Props) {
+export default function Chat({ appMode = false, notify, onSetupKey, active }: Props) {
   const { t, isFa } = useI18n();
   const [api, setApi] = useState<ApiSettings>(loadApiSettings);
   const [msgs, setMsgs] = useState<Msg[]>(loadChat);
@@ -360,8 +362,8 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
   const lastIsAssistant = msgs.length > 0 && msgs[msgs.length - 1].role === "assistant";
 
   return (
-    <section id="chat" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-8 sm:px-6">
-      <div className="flex flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_25px_70px_-25px_rgba(11,36,34,0.45)] ring-1 ring-pine-900/10 dark:bg-white/[0.04] dark:ring-white/10 dark:shadow-[0_25px_70px_-25px_rgba(0,0,0,0.8)]">
+    <section id="chat" className={appMode ? "h-full w-full" : "mx-auto max-w-6xl scroll-mt-24 px-4 pt-8 sm:px-6"}>
+      <div className={appMode ? "flex h-full flex-col overflow-hidden bg-white dark:bg-white/[0.04]" : "flex flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_25px_70px_-25px_rgba(11,36,34,0.45)] ring-1 ring-pine-900/10 dark:bg-white/[0.04] dark:ring-white/10 dark:shadow-[0_25px_70px_-25px_rgba(0,0,0,0.8)]"}>
         {/* نوار بالا */}
         <div className="flex flex-wrap items-center gap-3 border-b border-pine-900/8 p-4 sm:px-5 dark:border-white/10">
           <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-clay-500 to-clay-600 text-white shadow-lg shadow-clay-500/25">
@@ -372,13 +374,13 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
             <p className="truncate text-[12px] font-medium text-ink/50 dark:text-white/50">{t("chat_subtitle")}</p>
           </div>
           {ready && (
-            <div className="relative">
+            <div className={appMode ? "relative w-full" : "relative"}>
               <button
                 type="button"
                 onClick={() => void openModelMenu()}
                 title={t("chat_change_model")}
                 aria-expanded={menuOpen}
-                className="inline-flex max-w-full items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-black text-emerald-700 ring-1 ring-emerald-500/25 transition hover:bg-emerald-500/20 dark:text-emerald-400"
+                className={appMode ? "flex w-full max-w-full items-center justify-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-black text-emerald-700 ring-1 ring-emerald-500/25 transition hover:bg-emerald-500/20 dark:text-emerald-400" : "inline-flex max-w-full items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-black text-emerald-700 ring-1 ring-emerald-500/25 transition hover:bg-emerald-500/20 dark:text-emerald-400"}
               >
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: provider.color }} />
                 <span className="truncate" dir="ltr">
@@ -530,7 +532,7 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
                 const el = e.currentTarget;
                 stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
               }}
-              className="h-[52vh] min-h-[320px] overflow-y-auto scroll-smooth p-4 sm:p-5"
+              className={appMode ? "min-h-0 flex-1 overflow-y-auto scroll-smooth p-4 sm:p-5" : "h-[52vh] min-h-[320px] overflow-y-auto scroll-smooth p-4 sm:p-5"}
             >
               {msgs.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">

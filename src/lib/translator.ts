@@ -668,9 +668,9 @@ async function runEngine(
 ): Promise<TranslateResult> {
   // متن‌های غیرلاتین در URL چند برابر جا می‌گیرند؛ برای گوگل تکه‌ها کوچک‌تر می‌شوند
   const nonLatin = (text.match(/[^\u0000-\u00FF]/g) || []).length;
-  const googleChunk = nonLatin > text.length * 0.3 ? 400 : GOOGLE_CHUNK;
+  const googleChunkSize = nonLatin > text.length * 0.3 ? 400 : GOOGLE_CHUNK;
   const chunkSize =
-    engine === "google" ? googleChunk : engine === "custom" ? CUSTOM_CHUNK : MYMEMORY_CHUNK;
+    engine === "google" ? googleChunkSize : engine === "custom" ? CUSTOM_CHUNK : MYMEMORY_CHUNK;
   const parts = chunkText(text, chunkSize);
   const total = parts.filter((p) => !/^\n+$/.test(p)).length || 1;
   opts.onProgress?.(0, total);

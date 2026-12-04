@@ -8,7 +8,10 @@ import {
   Copy,
   KeyRound,
   Loader2,
+  List,
   MessageSquare,
+  Pencil,
+  Plus,
   RefreshCw,
   Send,
   Settings2,
@@ -16,6 +19,7 @@ import {
   Square,
   Trash2,
   User,
+  X,
 } from "lucide-react";
 import {
   ProviderError,
@@ -35,7 +39,7 @@ import {
   type ModelInfo,
   type ProviderId,
 } from "../lib/providers";
-import type { Notify } from "../lib/translator";
+import { timeAgo, type Notify } from "../lib/translator";
 import { readLS, writeLS } from "../lib/storage";
 import { useI18n } from "../lib/i18n";
 import { providerErrorMessage } from "./ApiKeyPanel";
@@ -50,25 +54,85 @@ interface Msg extends ChatMessage {
   stopped?: boolean;
 }
 
-function loadChat(): Msg[] {
-  try {
-    const v = JSON.parse(readLS(CHAT_KEY) ?? "[]");
-    // پیام‌های خالی (مثلاً دستیارِ نیمه‌کارهٔ یک استریم ناتمام) بارگذاری نمی‌شوند
-    return Array.isArray(v)
-      ? v
-          .filter((m) => m && typeof m.content === "string" && m.content.trim() !== "")
-          .slice(-CHAT_SAVE_LIMIT)
-      : [];
-  } catch {
-    return [];
-  }
+/** پاک‌سازی پیام‌های ذخیره‌شده: پیام‌های خالی (مثلاً دستیارِ نیمه‌کارهٔ یک استریم ناتمام) نگه داشته نمی‌شوند */
+function sanitizeMsgs(v: unknown): Msg[] {
+  return Array.isArray(v)
+    ? v
+        .filter((m) => m && typeof m.content === "string" && m.content.trim() !== "")
+        .slice(-CHAT_SAVE_LIMIT)
+    : [];
 }
 
-function saveChat(msgs: Msg[]) {
-  writeLS(
-    CHAT_KEY,
-    JSON.stringify(msgs.filter((m) => m.content.trim() !== "").slice(-CHAT_SAVE_LIMIT))
-  );
+/** عنوان خودکار گفت‌وگو از اولین پیام کاربر ساخته می‌شود */
+function autoTitle(msgs: Msg[]): string {
+  const first = msgs.find((m) => m.role === "user");
+  return first ? first.content.trim().replace(/\s+/g, " ").slice(0, 42) : "";
+}
+
+const CONVS_KEY = "salam-tr-convs-v1";
+/** سقف تعداد گفت‌وگوها؛ هنگام ساخت گفت‌وگوی تازه، قدیمی‌ترین‌های غیرفعال حذف می‌شوند */
+const MAX_CONVS = 30;
+
+interface Conv {
+  id: string;
+  title: string;
+  /** نام دستی کاربر؛ اگر false باشد عنوان از اولین پیام ساخته می‌شود */
+  custom: boolean;
+  updatedAt: number;
+  msgs: Msg[];
+}
+
+interface ConvStore {
+  activeId: string;
+  convs: Conv[];
+}
+
+function loadStore(): ConvStore {
+  try {
+    const raw = readLS(CONVS_KEY);
+    if (raw) {
+      const v = JSON.parse(raw) as { activeId?: unknown; convs?: unknown };
+      if (v && Array.isArray(v.convs)) {
+        const convs: Conv[] = v.convs
+          .filter(
+            (c): c is Record<string, unknown> =>
+              !!c && typeof c === "object" && typeof (c as { id?: unknown }).id === "string"
+          )
+          .map((c) => ({
+            id: c.id as string,
+            title: typeof c.title === "string" ? c.title : "",
+            custom: c.custom === true,
+            updatedAt: typeof c.updatedAt === "number" ? c.updatedAt : Date.now(),
+            msgs: sanitizeMsgs(c.msgs),
+          }));
+        if (convs.length) {
+          const activeId = convs.some((c) => c.id === v.activeId) ? (v.activeId as string) : convs[0].id;
+          return { activeId, convs };
+        }
+      }
+    }
+  } catch {
+    /* قالب خراب: پایین‌تر از قالب قدیمی مهاجرت می‌شود */
+  }
+  // مهاجرت از قالب قدیمیِ تک‌گفت‌وگو (salam-tr-chat-v1)
+  let legacy: Msg[] = [];
+  try {
+    legacy = sanitizeMsgs(JSON.parse(readLS(CHAT_KEY) ?? "[]"));
+  } catch {
+    legacy = [];
+  }
+  const conv: Conv = {
+    id: uid(),
+    title: autoTitle(legacy),
+    custom: false,
+    updatedAt: Date.now(),
+    msgs: legacy,
+  };
+  return { activeId: conv.id, convs: [conv] };
+}
+
+function saveStore(st: ConvStore) {
+  writeLS(CONVS_KEY, JSON.stringify(st));
 }
 
 const uid = () =>
@@ -89,13 +153,21 @@ interface Props {
 }
 
 export default function Chat({ notify, onSetupKey, active }: Props) {
-  const { t, isFa } = useI18n();
+  const { t, n, lang, isFa } = useI18n();
   const [api, setApi] = useState<ApiSettings>(loadApiSettings);
-  const [msgs, setMsgs] = useState<Msg[]>(loadChat);
+  const [store, setStore] = useState<ConvStore>(loadStore);
+  const [msgs, setMsgs] = useState<Msg[]>(
+    () => store.convs.find((c) => c.id === store.activeId)?.msgs ?? []
+  );
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
   const [armClear, setArmClear] = useState(false);
+  /** برگهٔ فهرست گفت‌وگوها (پیشنهاد ۵) */
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameVal, setRenameVal] = useState("");
+  const [armDelConv, setArmDelConv] = useState<string | null>(null);
   /** منوی تعویض سریع مدل در هدر چت (پیشنهاد ۷۳) */
   const [menuOpen, setMenuOpen] = useState(false);
   const [modelMenu, setModelMenu] = useState<{ pid: ProviderId; list: ModelInfo[]; live: boolean } | null>(null);
@@ -113,6 +185,10 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const msgsRef = useRef(msgs);
   msgsRef.current = msgs;
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  /** شمارهٔ اجرای جاری چت؛ با تعویض گفت‌وگو زیاد می‌شود تا تکه‌های اجرای قبلی روی گفت‌وگوی تازه ننشینند */
+  const runSeqRef = useRef(0);
   const saveTimerRef = useRef<number | null>(null);
 
   // تنظیمات کلید ممکن است در تب مترجم عوض شده باشد؛ با فعال‌شدن تب چت دوباره خوانده می‌شود
@@ -133,12 +209,31 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     };
   }, []);
 
+  /** ذخیرهٔ پیام‌های گفت‌وگوی فعال در انبار گفت‌وگوها؛ عنوان خودکار و زمان گفت‌وگو هم تازه می‌شود */
+  const persist = (nextMsgs: Msg[]) => {
+    const s = storeRef.current;
+    const convs = s.convs.map((c) =>
+      c.id === s.activeId
+        ? {
+            ...c,
+            msgs: nextMsgs.filter((m) => m.content.trim() !== "").slice(-CHAT_SAVE_LIMIT),
+            updatedAt: Date.now(),
+            title: c.custom ? c.title : autoTitle(nextMsgs) || c.title,
+          }
+        : c
+    );
+    const next: ConvStore = { ...s, convs };
+    storeRef.current = next;
+    setStore(next);
+    saveStore(next);
+  };
+
   // ذخیرهٔ چت حداکثر هر ۸۰۰ میلی‌ثانیه؛ موقع استریم روی هر تکهٔ متن ذخیره نمی‌شود
   useEffect(() => {
     if (saveTimerRef.current !== null) return;
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
-      saveChat(msgsRef.current);
+      persist(msgsRef.current);
     }, 800);
   }, [msgs]);
 
@@ -149,7 +244,7 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      saveChat(msgsRef.current);
+      persist(msgsRef.current);
     };
     const onVis = () => {
       if (document.visibilityState === "hidden") flush();
@@ -174,6 +269,22 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     const tm = setTimeout(() => setArmClear(false), 3000);
     return () => clearTimeout(tm);
   }, [armClear]);
+
+  useEffect(() => {
+    if (!armDelConv) return;
+    const tm = setTimeout(() => setArmDelConv(null), 3000);
+    return () => clearTimeout(tm);
+  }, [armDelConv]);
+
+  // بستن برگهٔ گفت‌وگوها با Escape
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSheetOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOpen]);
 
   // auto-grow textarea
   useEffect(() => {
@@ -226,9 +337,12 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     setMenuOpen(false);
   };
 
-  // با غیرفعال‌شدن تب چت، منوی مدل بسته می‌شود
+  // با غیرفعال‌شدن تب چت، منوی مدل و برگهٔ گفت‌وگوها بسته می‌شوند
   useEffect(() => {
-    if (!active) setMenuOpen(false);
+    if (!active) {
+      setMenuOpen(false);
+      setSheetOpen(false);
+    }
   }, [active]);
 
   /** ارسال گفتگو به مدل و دریافت پاسخ زنده */
@@ -242,9 +356,14 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setBusy(true);
+    const mySeq = ++runSeqRef.current;
+    // اگر کاربر وسط استریم گفت‌وگو را عوض کند، تکه‌های این اجرا دیگر روی گفت‌وگوی تازه نمی‌نشینند
+    const apply = (updater: Msg[] | ((p: Msg[]) => Msg[])) => {
+      if (runSeqRef.current === mySeq) setMsgs(updater as Msg[]);
+    };
 
     const id = uid();
-    setMsgs([...history, { id, role: "assistant", content: "" }]);
+    apply([...history, { id, role: "assistant", content: "" }]);
 
     try {
       let truncated = false;
@@ -255,7 +374,7 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
           .filter((m) => !(m.role === "assistant" && m.stopped))
           .map(({ role, content }) => ({ role, content })),
         (tok) =>
-          setMsgs((prev) => prev.map((m) => (m.id === id ? { ...m, content: m.content + tok } : m))),
+          apply((prev) => prev.map((m) => (m.id === id ? { ...m, content: m.content + tok } : m))),
         ctrl.signal,
         (info) => {
           if (info.truncated) truncated = true;
@@ -263,11 +382,11 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
       );
       // پاسخ به‌خاطر سقف توکن/فیلتر بریده شده؛ «متوقف شد» می‌خورد تا کامل به نظر نرسد
       if (truncated) {
-        setMsgs((prev) => prev.map((m) => (m.id === id ? { ...m, stopped: true } : m)));
+        apply((prev) => prev.map((m) => (m.id === id ? { ...m, stopped: true } : m)));
       }
     } catch (e) {
       if ((e as Error).name === "AbortError") {
-        setMsgs((prev) =>
+        apply((prev) =>
           prev
             .map((m) => (m.id === id ? { ...m, stopped: true } : m))
             .filter((m) => m.id !== id || m.content.trim())
@@ -275,7 +394,7 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
         return;
       }
       // اگر بخشی از پاسخ رسیده بود، همان نگه داشته می‌شود و فقط خطا اعلام می‌شود
-      setMsgs((prev) =>
+      apply((prev) =>
         prev
           .map((m) => (m.id === id ? { ...m, stopped: true } : m))
           .filter((m) => m.id !== id || m.content.trim())
@@ -287,8 +406,8 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     } finally {
       setBrokenSet(brokenModelIds(settings.provider));
       if (abortRef.current === ctrl) {
-        setBusy(false);
         abortRef.current = null;
+        if (runSeqRef.current === mySeq) setBusy(false);
       }
     }
   };
@@ -346,6 +465,114 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     setMsgs([]);
     setArmClear(false);
     notify(t("n_chat_cleared"), "success");
+  };
+
+  /** جابه‌جایی بین گفت‌وگوها: اجرای جاری متوقف می‌شود و گفت‌وگوی فعلی اول ذخیره می‌شود */
+  const switchConv = (id: string) => {
+    setSheetOpen(false);
+    setRenameId(null);
+    setArmDelConv(null);
+    if (id === storeRef.current.activeId) return;
+    persist(msgsRef.current);
+    runSeqRef.current++;
+    abortRef.current?.abort();
+    setBusy(false);
+    const s = storeRef.current;
+    const target = s.convs.find((c) => c.id === id);
+    const next: ConvStore = { ...s, activeId: id };
+    storeRef.current = next;
+    setStore(next);
+    saveStore(next);
+    setMsgs(target?.msgs ?? []);
+    setInput("");
+    setArmClear(false);
+    stickRef.current = true;
+  };
+
+  /** گفت‌وگوی تازه؛ اگر گفت‌وگوی فعلی خالی و بی‌نام دستی است، همان نگه داشته می‌شود */
+  const newConv = () => {
+    const s0 = storeRef.current;
+    const cur = s0.convs.find((c) => c.id === s0.activeId);
+    if (cur && cur.msgs.length === 0 && !cur.custom) {
+      setSheetOpen(false);
+      return;
+    }
+    persist(msgsRef.current);
+    runSeqRef.current++;
+    abortRef.current?.abort();
+    setBusy(false);
+    const conv: Conv = { id: uid(), title: "", custom: false, updatedAt: Date.now(), msgs: [] };
+    let convs = [conv, ...storeRef.current.convs];
+    if (convs.length > MAX_CONVS) {
+      // سقف گفت‌وگوها: تازه‌ترین‌ها می‌مانند و بقیه حذف می‌شوند
+      const keep = new Set(
+        [...convs].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_CONVS).map((c) => c.id)
+      );
+      convs = convs.filter((c) => keep.has(c.id));
+    }
+    const next: ConvStore = { activeId: conv.id, convs };
+    storeRef.current = next;
+    setStore(next);
+    saveStore(next);
+    setMsgs([]);
+    setInput("");
+    setArmClear(false);
+    stickRef.current = true;
+    setSheetOpen(false);
+    setRenameId(null);
+  };
+
+  /** حذف گفت‌وگو (دو ضربه‌ای)؛ اگر گفت‌وگوی فعال پاک شود، تازه‌ترین گفت‌وگوی باقی‌مانده فعال می‌شود */
+  const deleteConv = (id: string) => {
+    if (armDelConv !== id) {
+      setArmDelConv(id);
+      return;
+    }
+    setArmDelConv(null);
+    const wasActive = id === storeRef.current.activeId;
+    if (wasActive) {
+      runSeqRef.current++;
+      abortRef.current?.abort();
+      setBusy(false);
+    }
+    let convs = storeRef.current.convs.filter((c) => c.id !== id);
+    let activeId = storeRef.current.activeId;
+    if (!convs.length) {
+      const conv: Conv = { id: uid(), title: "", custom: false, updatedAt: Date.now(), msgs: [] };
+      convs = [conv];
+      activeId = conv.id;
+    } else if (wasActive) {
+      activeId = [...convs].sort((a, b) => b.updatedAt - a.updatedAt)[0].id;
+    }
+    const next: ConvStore = { activeId, convs };
+    storeRef.current = next;
+    setStore(next);
+    saveStore(next);
+    if (wasActive) {
+      setMsgs(convs.find((c) => c.id === activeId)?.msgs ?? []);
+      setInput("");
+      setArmClear(false);
+      stickRef.current = true;
+    }
+    if (renameId === id) setRenameId(null);
+  };
+
+  /** ذخیرهٔ نام دستی گفت‌وگو؛ نام خالی یعنی برگشت به عنوان خودکار */
+  const saveRename = () => {
+    if (!renameId) return;
+    const val = renameVal.trim().replace(/\s+/g, " ").slice(0, 60);
+    const convs = storeRef.current.convs.map((c) =>
+      c.id === renameId
+        ? val
+          ? { ...c, title: val, custom: true }
+          : { ...c, custom: false, title: autoTitle(c.msgs) }
+        : c
+    );
+    const next: ConvStore = { ...storeRef.current, convs };
+    storeRef.current = next;
+    setStore(next);
+    saveStore(next);
+    setRenameId(null);
   };
 
   const menuBroken: ReadonlySet<string> = modelMenu ? brokenModelIds(modelMenu.pid) : new Set<string>();
@@ -470,6 +697,17 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
               )}
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gold-400/15 px-3 py-2 text-[12px] font-black text-gold-600 ring-1 ring-gold-500/30 transition hover:bg-gold-400/25 dark:text-gold-400"
+          >
+            <List className="h-3.5 w-3.5" />
+            {t("conv_title")}
+            <span className="rounded-full bg-gold-400 px-1.5 py-0.5 text-[10px] font-black leading-none text-pine-950">
+              {n(store.convs.length)}
+            </span>
+          </button>
           {msgs.length > 0 && (
             <button
               type="button"
@@ -685,6 +923,161 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
           </>
         )}
       </div>
+
+      {/* برگهٔ فهرست گفت‌وگوها */}
+      <AnimatePresence>
+        {sheetOpen && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSheetOpen(false)}
+              className="absolute inset-0 bg-pine-950/50 backdrop-blur-[2px]"
+            />
+            <motion.div
+              initial={{ y: 60, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 60, opacity: 0 }}
+              transition={{ type: "spring", damping: 28, stiffness: 320 }}
+              className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-5 shadow-2xl ring-1 ring-pine-900/10 dark:bg-pine-900 dark:ring-white/15 sm:rounded-3xl"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("conv_title")}
+            >
+              <div className="mb-1 flex items-center justify-between gap-3">
+                <h3 className="text-base font-black text-pine-950 dark:text-white">{t("conv_title")}</h3>
+                <button
+                  type="button"
+                  onClick={() => setSheetOpen(false)}
+                  aria-label={t("voice_close")}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-pine-950/5 text-pine-800 transition active:scale-95 dark:bg-white/10 dark:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={newConv}
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-pine-950 px-5 py-3.5 text-sm font-black text-white shadow-lg transition hover:-translate-y-0.5 dark:bg-gold-400 dark:text-pine-950"
+              >
+                <Plus className="h-5 w-5" />
+                {t("conv_new")}
+              </button>
+              <div className="mt-3 flex flex-col gap-2 overflow-y-auto">
+                {[...store.convs]
+                  .sort((a, b) => b.updatedAt - a.updatedAt)
+                  .map((c) => {
+                    const isActive = c.id === store.activeId;
+                    if (renameId === c.id) {
+                      return (
+                        <div
+                          key={c.id}
+                          className="flex items-center gap-2 rounded-3xl bg-pine-950/[0.04] p-3 ring-1 ring-gold-500/50 dark:bg-white/[0.05]"
+                        >
+                          <input
+                            autoFocus
+                            value={renameVal}
+                            onChange={(e) => setRenameVal(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") saveRename();
+                              if (e.key === "Escape") setRenameId(null);
+                            }}
+                            placeholder={t("conv_name_ph")}
+                            className="min-w-0 flex-1 rounded-xl border-2 border-pine-900/10 bg-white px-3 py-2.5 text-sm font-bold text-ink outline-none transition focus:border-pine-700 dark:border-white/10 dark:bg-white/8 dark:text-white dark:focus:border-gold-400/60"
+                          />
+                          <button
+                            type="button"
+                            onClick={saveRename}
+                            title={t("conv_save")}
+                            aria-label={t("conv_save")}
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white transition active:scale-95"
+                          >
+                            <Check className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRenameId(null)}
+                            title={t("settings_cancel")}
+                            aria-label={t("settings_cancel")}
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-pine-950/5 text-ink/60 transition active:scale-95 dark:bg-white/10 dark:text-white/70"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={c.id}
+                        onClick={() => switchConv(c.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            switchConv(c.id);
+                          }
+                        }}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-2 rounded-3xl p-3.5 ring-1 transition",
+                          isActive
+                            ? "bg-gold-400/10 ring-gold-500/50"
+                            : "bg-pine-950/[0.03] ring-pine-900/8 hover:ring-pine-900/20 dark:bg-white/[0.04] dark:ring-white/10 dark:hover:ring-white/25"
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[14px] font-black text-pine-950 dark:text-white">
+                            {c.title || t("conv_untitled")}
+                          </p>
+                          <p className="mt-0.5 text-[11.5px] font-bold text-ink/45 dark:text-white/45">
+                            {t("conv_msgs", { n: n(c.msgs.length) })} • {timeAgo(c.updatedAt, lang)}
+                          </p>
+                        </div>
+                        {isActive && (
+                          <span className="shrink-0 rounded-full bg-gold-400 px-2.5 py-1 text-[10.5px] font-black text-pine-950">
+                            {t("conv_current")}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRenameVal(c.title);
+                            setRenameId(c.id);
+                          }}
+                          title={t("conv_rename")}
+                          aria-label={t("conv_rename")}
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-pine-950/5 hover:text-pine-950 active:scale-95 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteConv(c.id);
+                          }}
+                          title={armDelConv === c.id ? t("conv_del_confirm") : t("delete")}
+                          aria-label={t("delete")}
+                          className={cn(
+                            "grid h-10 w-10 shrink-0 place-items-center rounded-xl transition active:scale-95",
+                            armDelConv === c.id
+                              ? "bg-red-500 text-white shadow-lg shadow-red-500/30"
+                              : "text-ink/40 hover:bg-red-500/10 hover:text-red-500 dark:text-white/40"
+                          )}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

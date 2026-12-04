@@ -7,6 +7,7 @@ import {
   Sun,
   SunMoon,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { getVoicePref, langByCode, saveVoicePref, store, type ToastType } from "../lib/translator";
 import { removeLS } from "../lib/storage";
@@ -19,6 +20,15 @@ import {
   type UiSize,
 } from "../lib/prefs";
 import VoicePicker from "./VoicePicker";
+import {
+  addCustomFont,
+  assertValidFont,
+  deleteCustomFont,
+  fontFamilyFor,
+  listCustomFonts,
+  type CustomFontMeta,
+} from "../lib/customFont";
+import { FLAG_CN, FLAG_GB, FLAG_IR, FLAG_RU } from "../lib/flags";
 import { GITHUB_URL } from "./Sections";
 import { GithubIcon } from "./icons";
 import { cn } from "../utils/cn";
@@ -31,10 +41,10 @@ interface SettingsPageProps {
 }
 
 const UI_LANGS: { id: UiLang; flag: string; native: string; pos?: string }[] = [
-  { id: "fa", flag: "flags/ir.svg", native: "فارسی" },
-  { id: "en", flag: "flags/gb.svg", native: "English" },
-  { id: "zh", flag: "flags/cn.svg", native: "中文", pos: "22% 32%" },
-  { id: "ru", flag: "flags/ru.svg", native: "Русский" },
+  { id: "fa", flag: FLAG_IR, native: "فارسی" },
+  { id: "en", flag: FLAG_GB, native: "English" },
+  { id: "zh", flag: FLAG_CN, native: "中文", pos: "22% 32%" },
+  { id: "ru", flag: FLAG_RU, native: "Русский" },
 ];
 
 const FONT_ROWS: { id: UiFont; name: "font_default" | "font_hand" | "font_nastaliq"; sub: "font_default_sub" | "font_hand_sub" | "font_nastaliq_sub"; style?: CSSProperties }[] = [
@@ -128,6 +138,67 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
   const [saveHist, setSaveHist] = useState(() => store.get("salam-tr-savehist", "1") === "1");
   const [confirmClear, setConfirmClear] = useState(false);
 
+  /* --- فونت‌های دلخواه کاربر --- */
+  const [cfList, setCfList] = useState<CustomFontMeta[]>(() => listCustomFonts());
+  const [pendingFont, setPendingFont] = useState<{
+    data: ArrayBuffer;
+    fileName: string;
+    size: number;
+    name: string;
+  } | null>(null);
+  const [armedDel, setArmedDel] = useState<string | null>(null);
+  const fontFileRef = useRef<HTMLInputElement>(null);
+  const fmtSize = (bytes: number) =>
+    bytes >= 1024 * 1024
+      ? `${n((bytes / (1024 * 1024)).toFixed(1))} MB`
+      : `${n(Math.max(1, Math.round(bytes / 1024)))} KB`;
+  const onFontFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 12 * 1024 * 1024) {
+      notify(t("font_err"), "error");
+      return;
+    }
+    try {
+      const data = await f.arrayBuffer();
+      await assertValidFont(data); // فونت نباشد همین‌جا خطا می‌دهد و فرم اسم باز نمی‌شود
+      setPendingFont({
+        data,
+        fileName: f.name,
+        size: f.size,
+        name: f.name.replace(/\.[^.]+$/, ""),
+      });
+    } catch {
+      notify(t("font_err"), "error");
+    }
+  };
+  const confirmFont = async () => {
+    if (!pendingFont) return;
+    try {
+      const meta = await addCustomFont(
+        pendingFont.data,
+        pendingFont.name.trim() || pendingFont.fileName,
+        pendingFont.fileName,
+        pendingFont.size
+      );
+      setCfList(listCustomFonts());
+      setPendingFont(null);
+      onPrefs({ ...prefs, font: "custom", fontId: meta.id });
+      notify(t("font_done"), "success");
+    } catch {
+      notify(t("font_err"), "error");
+    }
+  };
+  const removeFont = async (id: string) => {
+    await deleteCustomFont(id);
+    setCfList(listCustomFonts());
+    setArmedDel(null);
+    if (prefs.font === "custom" && prefs.fontId === id) {
+      onPrefs({ ...prefs, font: "vazir", fontId: null });
+    }
+  };
+
   /* --- ذخیره / انصراف / پیش‌فرض ---
      تغییرات زنده اعمال می‌شوند؛ هنگام بازشدن صفحه یک نسخهٔ پشتیبان گرفته می‌شود
      تا «انصراف» همه‌چیز را به همان حالت برگرداند. «پیش‌فرض» مقادیر کارخانه را
@@ -162,7 +233,7 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
     onBack();
   };
   const doReset = () => {
-    onPrefs({ font: "vazir", size: "medium", theme: "forest", darkTheme: "forest" });
+    onPrefs({ font: "vazir", fontId: null, size: "medium", theme: "forest", darkTheme: "forest" });
     setLang("fa");
     setAuto(true);
     store.set("salam-tr-auto", "1");
@@ -285,6 +356,106 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
               </button>
             );
           })}
+
+          {/* فونت‌های دلخواه کاربر */}
+          {cfList.map((f) => {
+            const on = prefs.font === "custom" && prefs.fontId === f.id;
+            const armed = armedDel === f.id;
+            return (
+              <div
+                key={f.id}
+                onClick={() => onPrefs({ ...prefs, font: "custom", fontId: f.id })}
+                className={cn(rowCls(on), "cursor-pointer")}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-extrabold text-pine-950 dark:text-white">
+                    {f.name}
+                  </span>
+                  <span className="block truncate text-[11px] font-semibold text-pine-950/50 dark:text-white/50">
+                    {f.fileName} • {fmtSize(f.size)}
+                  </span>
+                </span>
+                <span
+                  className="shrink-0 text-base text-clay-600 dark:text-gold-400"
+                  style={{ fontFamily: `'${fontFamilyFor(f.id)}', cursive` }}
+                >
+                  {t("font_sample")}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("font_remove")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (armed) void removeFont(f.id);
+                    else {
+                      setArmedDel(f.id);
+                      setTimeout(() => setArmedDel((cur) => (cur === f.id ? null : cur)), 3000);
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-extrabold transition",
+                    armed
+                      ? "bg-red-500 text-white"
+                      : "bg-red-500/10 text-red-600 hover:bg-red-500/20 dark:text-red-400"
+                  )}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {armed && t("font_del_confirm")}
+                </button>
+                <CheckMark on={on} />
+              </div>
+            );
+          })}
+
+          {/* افزودن فونت تازه */}
+          {!pendingFont ? (
+            <button
+              type="button"
+              onClick={() => fontFileRef.current?.click()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl px-3 py-3 text-[13.5px] font-extrabold text-clay-600 ring-1 ring-dashed ring-pine-800/40 transition hover:bg-pine-950/[0.03] dark:text-gold-400 dark:ring-gold-400/40 dark:hover:bg-white/5"
+            >
+              <Upload className="h-4 w-4" />
+              {t("font_add_btn")}
+            </button>
+          ) : (
+            <div className="rounded-2xl px-3 py-3 ring-1 ring-pine-800/40 dark:ring-gold-400/50">
+              <label className="mb-1.5 block text-[12px] font-extrabold text-pine-950/60 dark:text-white/60">
+                {t("font_name_label")}
+              </label>
+              <input
+                value={pendingFont.name}
+                onChange={(e) => setPendingFont({ ...pendingFont, name: e.target.value })}
+                placeholder={t("font_name_ph")}
+                className="w-full rounded-xl bg-pine-950/5 px-3 py-2.5 text-[14px] font-bold text-pine-950 outline-none ring-1 ring-pine-950/10 focus:ring-pine-800/40 dark:bg-white/8 dark:text-white dark:ring-white/12 dark:focus:ring-gold-400/50"
+              />
+              <p className="mt-1.5 text-[11px] font-semibold text-pine-950/50 dark:text-white/50">
+                {pendingFont.fileName} • {fmtSize(pendingFont.size)}
+              </p>
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void confirmFont()}
+                  className="flex-1 rounded-xl bg-gold-400 px-3 py-2 text-[13px] font-black text-pine-950 transition hover:bg-gold-300"
+                >
+                  {t("font_add_confirm")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingFont(null)}
+                  className="rounded-xl bg-pine-950/6 px-4 py-2 text-[13px] font-extrabold text-pine-950 transition hover:bg-pine-950/10 dark:bg-white/8 dark:text-white dark:hover:bg-white/15"
+                >
+                  {t("settings_cancel")}
+                </button>
+              </div>
+            </div>
+          )}
+          <input
+            ref={fontFileRef}
+            type="file"
+            accept=".ttf,.otf,.woff,.woff2"
+            className="hidden"
+            onChange={(e) => void onFontFile(e)}
+          />
         </Section>
 
         {/* اندازهٔ فونت */}

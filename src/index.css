@@ -171,6 +171,9 @@ html[data-font="hand"] {
 html[data-font="nastaliq"] {
   --font-sans: "Noto Nastaliq Urdu", "Vazirmatn", "Segoe UI", Tahoma, serif;
 }
+html[data-font="custom"] {
+  --font-sans: var(--font-custom, "Vazirmatn"), "Vazirmatn", "Segoe UI", Tahoma, system-ui, sans-serif;
+}
 
 /* ---------- تم‌های رنگی ( بازتعریف توکن‌های کاجی/طلایی در حالت تیره ) ---------- */
 html[data-theme="midnight"] {

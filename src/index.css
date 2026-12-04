@@ -145,3 +145,52 @@
     transform: translateX(100%);
   }
 }
+
+/* ---------- قلم دستخط (Dastkhat — فونت متغیر، فقط وقتی انتخاب شود دانلود می‌شود) ---------- */
+@font-face {
+  font-family: "Dastkhat";
+  src: url("fonts/dastkhat.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+html[data-font="hand"] {
+  --font-sans: "Dastkhat", "Vazirmatn", "Segoe UI", Tahoma, system-ui, sans-serif;
+}
+html[data-font="nastaliq"] {
+  --font-sans: "Noto Nastaliq Urdu", "Vazirmatn", "Segoe UI", Tahoma, serif;
+}
+
+/* ---------- تم‌های رنگی ( بازتعریف توکن‌های کاجی/طلایی در حالت تیره ) ---------- */
+html[data-theme="midnight"] {
+  --color-pine-950: #081226;
+  --color-pine-900: #0b1c36;
+  --color-pine-800: #123058;
+  --color-pine-700: #1d4e89;
+  --color-pine-100: #d3e6f7;
+  --color-pine-50: #e9f3fc;
+  --color-gold-400: #7cc4ff;
+  --color-gold-500: #4aa3e8;
+  --color-gold-100: #d8ecff;
+}
+html[data-theme="grape"] {
+  --color-pine-950: #1a0f2e;
+  --color-pine-900: #251647;
+  --color-pine-800: #37246b;
+  --color-pine-700: #4c3395;
+  --color-pine-100: #e6dcf9;
+  --color-pine-50: #f2edfd;
+  --color-gold-400: #c4a7ff;
+  --color-gold-500: #a67ff0;
+  --color-gold-100: #eadfff;
+}
+html[data-theme="wine"] {
+  --color-pine-950: #240c17;
+  --color-pine-900: #38101f;
+  --color-pine-800: #57182e;
+  --color-pine-700: #7c2440;
+  --color-pine-100: #f8dce4;
+  --color-pine-50: #fceef2;
+  --color-gold-400: #f2a7bb;
+  --color-gold-500: #e2799a;
+  --color-gold-100: #fadfe8;
+}

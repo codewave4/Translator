@@ -149,8 +149,20 @@
 /* ---------- قلم دستخط (Dastkhat — فونت متغیر، فقط وقتی انتخاب شود دانلود می‌شود) ---------- */
 @font-face {
   font-family: "Dastkhat";
-  src: url("fonts/dastkhat.woff2") format("woff2");
-  font-weight: 100 900;
+  src: url("fonts/dastkhat-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Dastkhat";
+  src: url("fonts/dastkhat-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Dastkhat";
+  src: url("fonts/dastkhat-extrabold.woff2") format("woff2");
+  font-weight: 800 900;
   font-display: swap;
 }
 html[data-font="hand"] {

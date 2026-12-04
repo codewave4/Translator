@@ -210,6 +210,11 @@ export const dict = {
 
   /* ---------- خروجی PDF ---------- */
   btn_pdf: { fa: "دانلود ترجمه به‌صورت PDF", en: "Download translation as PDF" , zh: "将译文下载为 PDF", ru: "Скачать перевод как PDF" },
+  dl_title: { fa: "دانلود ترجمه", en: "Download translation", zh: "下载译文", ru: "Скачать перевод" },
+  dl_pdf: { fa: "دانلود PDF", en: "Download PDF", zh: "下载 PDF", ru: "Скачать PDF" },
+  dl_pdf_sub: { fa: "کارت تصویری ترجمه", en: "Translation image card", zh: "译文图片卡片", ru: "Карточка перевода с изображением" },
+  dl_txt: { fa: "دانلود TXT", en: "Download TXT", zh: "下载 TXT", ru: "Скачать TXT" },
+  dl_txt_sub: { fa: "فایل متنی ساده", en: "Plain text file", zh: "纯文本文件", ru: "Обычный текстовый файл" },
   pdf_subtitle: { fa: "ترجمه سریع و دقیق", en: "Fast & accurate translation" , zh: "快速准确的翻译", ru: "Быстрый и точный перевод" },
   pdf_translation: { fa: "ترجمه", en: "Translation" , zh: "译文", ru: "Перевод" },
   pdf_source_lang: { fa: "زبان مبدأ", en: "Source language" , zh: "源语言", ru: "Исходный язык" },

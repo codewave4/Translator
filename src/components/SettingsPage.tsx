@@ -21,6 +21,7 @@ import {
   type UiSize,
 } from "../lib/prefs";
 import VoicePicker from "./VoicePicker";
+import OfflinePacks from "./OfflinePacks";
 import {
   addCustomFont,
   assertValidFont,
@@ -35,6 +36,9 @@ import { GithubIcon } from "./icons";
 import { cn } from "../utils/cn";
 
 interface SettingsPageProps {
+  /** در اپ: تنظیمات یک تب است، نه صفحهٔ رویی؛ چیپ «خروج» ندارد و بخش
+   *  دانلود بسته‌های آفلاین را هم نشان می‌دهد */
+  asTab?: boolean;
   prefs: UiPrefs;
   onPrefs: (p: UiPrefs) => void;
   onBack: () => void;
@@ -128,7 +132,7 @@ const rowCls = (on: boolean) =>
       : "bg-transparent ring-pine-950/10 hover:bg-pine-950/[0.03] dark:ring-white/12 dark:hover:bg-white/5"
   );
 
-export default function SettingsPage({ prefs, onPrefs, onBack, notify }: SettingsPageProps) {
+export default function SettingsPage({ asTab = false, prefs, onPrefs, onBack, notify }: SettingsPageProps) {
   const { t, lang, setLang, ln, dir, n } = useI18n();
   const [srcCode] = useState(() => {
     const v = store.get("salam-tr-src", "auto");
@@ -220,7 +224,16 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
     for (const px of [srcPrefix, tgtPrefix]) voices[px] = { ...getVoicePref(px) };
     snapRef.current = { prefs, lang, auto, saveHist, voices };
   }
-  const doSave = () => onBack();
+  const doSave = () => {
+    // در حالت تب صفحه بسته نمی‌شود؛ نسخهٔ پشتیبان باید وضعیت ذخیره‌شده شود
+    // تا «انصراف» بعدی فقط تغییراتِ بعد از این ذخیره را برگرداند
+    if (asTab) {
+      const voices: Record<string, { voiceURI?: string; rate?: number }> = {};
+      for (const px of [srcPrefix, tgtPrefix]) voices[px] = { ...getVoicePref(px) };
+      snapRef.current = { prefs, lang, auto, saveHist, voices };
+    }
+    onBack();
+  };
   const doCancel = () => {
     const snap = snapRef.current;
     if (snap) {
@@ -269,7 +282,7 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-cream dark:bg-pine-950">
+    <div className={asTab ? "relative flex h-full flex-col bg-cream dark:bg-pine-950" : "fixed inset-0 z-[60] flex flex-col bg-cream dark:bg-pine-950"}>
       <div className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-2xl px-4 pb-10 pt-4 sm:px-6">
         {/* نوار بالا */}
@@ -278,6 +291,7 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
             <Settings className="h-5 w-5 text-clay-500 dark:text-gold-400" />
             {t("settings_title")}
           </h1>
+          {!asTab && (
           <button
             type="button"
             onClick={doCancel}
@@ -301,7 +315,10 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
               <path d="M12 5.5 18.5 12 12 18.5" />
             </svg>
           </button>
+          )}
         </div>
+
+        {asTab && <OfflinePacks notify={notify} />}
 
         {/* زبان برنامه */}
         <Section title={t("set_language")}>

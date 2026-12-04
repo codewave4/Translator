@@ -15,7 +15,7 @@ import {
 } from "./providers";
 import { readLS, writeLS } from "./storage";
 
-export type UiLangCode = "fa" | "en";
+export type UiLangCode = "fa" | "en" | "zh" | "ru";
 
 export interface Lang {
   code: string;
@@ -1040,7 +1040,7 @@ export function speak(
         }
         const u = new SpeechSynthesisUtterance(chunks[i]);
         i += 1;
-        u.lang = speechLang;
+        u.lang = voice ? voice.lang : speechLang;
         if (voice) u.voice = voice;
         if (rate !== 1) u.rate = rate;
         u.onend = next;
@@ -1177,6 +1177,22 @@ export function timeAgo(ts: number, lang: UiLangCode = "fa"): string {
     if (d < 30) return `${d} days ago`;
     return new Date(ts).toLocaleDateString("en-US");
   }
+  if (lang === "zh") {
+    if (s < 60) return "刚刚";
+    if (m < 60) return `${m} 分钟前`;
+    if (h < 24) return `${h} 小时前`;
+    if (d === 1) return "昨天";
+    if (d < 30) return `${d} 天前`;
+    return new Date(ts).toLocaleDateString("zh-CN");
+  }
+  if (lang === "ru") {
+    if (s < 60) return "только что";
+    if (m < 60) return `${m} мин назад`;
+    if (h < 24) return `${h} ч назад`;
+    if (d === 1) return "вчера";
+    if (d < 30) return `${d} дн назад`;
+    return new Date(ts).toLocaleDateString("ru-RU");
+  }
   if (s < 60) return "لحظاتی پیش";
   if (m < 60) return `${toFa(m)} دقیقه پیش`;
   if (h < 24) return `${toFa(h)} ساعت پیش`;
@@ -1205,6 +1221,26 @@ export const QUICK_PHRASES: Record<UiLangCode, string[]> = {
     "One coffee, please.",
     "What time shall we meet tomorrow?",
     "Thank you so much for your help!",
+  ],
+  zh: [
+    "你好！你好吗？",
+    "这个多少钱？",
+    "请说慢一点。",
+    "请问，这里是哪里？",
+    "我迷路了，你能帮我吗？",
+    "请给我一杯咖啡。",
+    "明天几点见面？",
+    "非常感谢你的帮助！",
+  ],
+  ru: [
+    "Привет! Как дела?",
+    "Сколько это стоит?",
+    "Говорите помедленнее, пожалуйста.",
+    "Простите, где я нахожусь?",
+    "Я заблудился, вы можете помочь?",
+    "Один кофе, пожалуйста.",
+    "Во сколько встретимся завтра?",
+    "Большое спасибо за помощь!",
   ],
 };
 

@@ -1,0 +1,55 @@
+/* ترجمهٔ آفلاین داخل اپ اندروید: پل به پلاگین بومی OfflineTranslate که با
+   ML Kit گوگل روی خود گوشی ترجمه می‌کند. در نسخهٔ وب هیچ‌کدام از این‌ها
+   فعال نیست (موتور آفلاین فقط داخل اپ نشان داده می‌شود). */
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
+interface OfflineTranslatePlugin {
+  isModelDownloaded(options: { src: string; tgt: string }): Promise<{ downloaded: boolean }>;
+  downloadModel(options: { src: string; tgt: string }): Promise<void>;
+  translate(options: { text: string; src: string; tgt: string }): Promise<{ text: string }>;
+}
+
+const Native = registerPlugin<OfflineTranslatePlugin>("OfflineTranslate");
+
+export const isNativeApp = (): boolean => Capacitor.isNativePlatform();
+
+/* زبان‌هایی که ML Kit دارد (۲۴ زبان از ۲۸ زبان برنامه)؛ پشتو، کردی،
+   آذربایجانی و تاجیکی در ML Kit نیستند و آفلاین پشتیبانی نمی‌شوند. */
+const MLKIT_LANGS = new Set([
+  "fa", "en", "ar", "tr", "fr", "de", "es", "it", "ru", "zh", "ja", "ko",
+  "hi", "pt", "nl", "sv", "pl", "uk", "id", "ms", "th", "vi", "ur", "bn",
+]);
+
+export const offlineSupported = (code: string): boolean => MLKIT_LANGS.has(code);
+
+const readyPairs = new Set<string>();
+
+/** اگر بستهٔ زبان روی گوشی نیست و اینترنت هست، دانلودش می‌کند.
+ *  true یعنی مدل آماده است؛ false یعنی مدل نیست و اینترنت هم نیست. */
+export async function ensureOfflineModel(
+  src: string,
+  tgt: string,
+  onDownloadStart?: () => void
+): Promise<boolean> {
+  const key = `${src}>${tgt}`;
+  if (readyPairs.has(key)) return true;
+  const { downloaded } = await Native.isModelDownloaded({ src, tgt });
+  if (downloaded) {
+    readyPairs.add(key);
+    return true;
+  }
+  if (!navigator.onLine) return false;
+  onDownloadStart?.();
+  await Native.downloadModel({ src, tgt });
+  readyPairs.add(key);
+  return true;
+}
+
+export async function offlineTranslateChunk(
+  text: string,
+  src: string,
+  tgt: string
+): Promise<string> {
+  const { text: out } = await Native.translate({ text, src, tgt });
+  return out;
+}

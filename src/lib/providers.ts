@@ -4,7 +4,7 @@
    کلیدها فقط در localStorage مرورگر کاربر ذخیره می‌شوند.
    ============================================================ */
 
-import { writeLS } from "./storage";
+import { readLS, writeLS } from "./storage";
 
 export type ProviderId =
   | "gemini"
@@ -282,6 +282,63 @@ export function saveApiSettings(s: ApiSettings) {
   writeLS(KEY, JSON.stringify(s));
 }
 
+/* ---------- مدل‌های مشکل‌دار: از خطای واقعیِ «مدل» یاد گرفته می‌شود ----------
+   فقط خطای نوع model (پیدا نشد / حذف شده) علامت می‌زند؛ خطاهای موقت
+   (سقف مصرف، اعتبار، شبکه، کلید) هرگز مدلی را مشکل‌دار نمی‌کنند.
+   یک موفقیت بعدی، علامت را پاک می‌کند (مدل ممکن است برگشته باشد). */
+
+const BROKEN_KEY = "salam-tr-broken-models-v1";
+type BrokenMap = Record<string, Record<string, number>>;
+
+export function loadBrokenModels(): BrokenMap {
+  try {
+    const v = JSON.parse(readLS(BROKEN_KEY) ?? "null");
+    if (!v || typeof v !== "object") return {};
+    const out: BrokenMap = {};
+    for (const [pid, models] of Object.entries(v as Record<string, unknown>)) {
+      if (!models || typeof models !== "object") continue;
+      const rec: Record<string, number> = {};
+      for (const [mid, ts] of Object.entries(models as Record<string, unknown>)) {
+        if (typeof ts === "number") rec[mid] = ts;
+      }
+      if (Object.keys(rec).length) out[pid] = rec;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function brokenModelIds(provider: ProviderId): Set<string> {
+  return new Set(Object.keys(loadBrokenModels()[provider] ?? {}));
+}
+
+export function markModelBroken(provider: ProviderId, model: string) {
+  if (!model) return;
+  const all = loadBrokenModels();
+  const rec = { ...(all[provider] ?? {}) };
+  if (rec[model]) return;
+  rec[model] = Date.now();
+  all[provider] = rec;
+  writeLS(BROKEN_KEY, JSON.stringify(all));
+}
+
+export function clearModelBroken(provider: ProviderId, model: string) {
+  const all = loadBrokenModels();
+  if (!all[provider]?.[model]) return;
+  const rec = { ...all[provider] };
+  delete rec[model];
+  if (Object.keys(rec).length) all[provider] = rec;
+  else delete all[provider];
+  writeLS(BROKEN_KEY, JSON.stringify(all));
+}
+
+/** مدل‌های سالم اول (با همان ترتیب خودشان)، مشکل‌دارها آخر */
+export function orderModelsWithBroken<T extends { id: string }>(list: T[], broken: Set<string>): T[] {
+  if (!broken.size) return list;
+  return [...list.filter((m) => !broken.has(m.id)), ...list.filter((m) => broken.has(m.id))];
+}
+
 export const activeKey = (s: ApiSettings): string => (s.keys[s.provider] ?? "").trim();
 export const activeModel = (s: ApiSettings): string =>
   (s.models[s.provider] ?? "").trim() || providerById(s.provider).models[0];
@@ -554,6 +611,26 @@ export async function providerTranslate(
   tgt: string,
   signal?: AbortSignal
 ): Promise<string> {
+  // یادگیری از خطا: خطای «مدل» علامت می‌زند؛ موفقیت، علامت قبلی را پاک می‌کند
+  const p0 = providerById(settings.provider);
+  const mdl = activeModel(settings);
+  try {
+    const out = await providerTranslateImpl(settings, text, src, tgt, signal);
+    clearModelBroken(p0.id, mdl);
+    return out;
+  } catch (e) {
+    if (e instanceof ProviderError && e.kind === "model") markModelBroken(p0.id, mdl);
+    throw e;
+  }
+}
+
+async function providerTranslateImpl(
+  settings: ApiSettings,
+  text: string,
+  src: string,
+  tgt: string,
+  signal?: AbortSignal
+): Promise<string> {
   const p = providerById(settings.provider);
   const key = activeKey(settings);
   const model = activeModel(settings);
@@ -645,6 +722,26 @@ async function readSse(
  * onToken با هر تکه متن صدا زده می‌شود؛ متن کامل برگردانده می‌شود.
  */
 export async function providerChat(
+  settings: ApiSettings,
+  history: ChatMessage[],
+  onToken: (t: string) => void,
+  signal?: AbortSignal,
+  onMeta?: (info: { truncated: boolean }) => void
+): Promise<string> {
+  // یادگیری از خطا: مثل providerTranslate
+  const p0 = providerById(settings.provider);
+  const mdl = activeModel(settings);
+  try {
+    const out = await providerChatImpl(settings, history, onToken, signal, onMeta);
+    clearModelBroken(p0.id, mdl);
+    return out;
+  } catch (e) {
+    if (e instanceof ProviderError && e.kind === "model") markModelBroken(p0.id, mdl);
+    throw e;
+  }
+}
+
+async function providerChatImpl(
   settings: ApiSettings,
   history: ChatMessage[],
   onToken: (t: string) => void,

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Bot,
   Check,
+  ChevronDown,
   Copy,
   KeyRound,
   Loader2,
@@ -18,13 +19,17 @@ import {
 import {
   ProviderError,
   activeModel,
+  fetchModels,
   hasActiveKey,
   loadApiSettings,
   providerById,
   providerChat,
+  recommendedModel,
+  saveApiSettings,
   shortModel,
   type ApiSettings,
   type ChatMessage,
+  type ModelInfo,
 } from "../lib/providers";
 import type { Notify } from "../lib/translator";
 import { readLS, writeLS } from "../lib/storage";
@@ -87,6 +92,11 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
   const [armClear, setArmClear] = useState(false);
+  /** منوی تعویض سریع مدل در هدر چت (پیشنهاد ۷۳) */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [modelMenu, setModelMenu] = useState<{ pid: string; list: ModelInfo[]; live: boolean } | null>(null);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const menuAbortRef = useRef<AbortController | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -165,6 +175,50 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
   const ready = hasActiveKey(api);
   const provider = providerById(api.provider);
   const model = shortModel(activeModel(api));
+
+  /** بازکردن منوی مدل: فهرست زندهٔ همان سرویس؛ نشد، فهرست داخلی (مثل پنل کلید) */
+  const openModelMenu = async () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    setMenuOpen(true);
+    if (modelMenu?.pid === api.provider) return;
+    menuAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    menuAbortRef.current = ctrl;
+    setModelsLoading(true);
+    try {
+      const list = await fetchModels(api, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      setModelMenu({ pid: api.provider, list, live: true });
+    } catch {
+      if (ctrl.signal.aborted) return;
+      const p = providerById(api.provider);
+      setModelMenu({
+        pid: api.provider,
+        list: p.models.map((id) => ({ id, free: p.free || /:free$/.test(id) })),
+        live: false,
+      });
+    } finally {
+      if (!ctrl.signal.aborted) setModelsLoading(false);
+    }
+  };
+
+  /** انتخاب مدل: در تنظیمات مشترک ذخیره می‌شود تا پنل کلید هم همان را ببیند */
+  const pickModel = (id: string) => {
+    const fresh = loadApiSettings();
+    const base = fresh.provider === api.provider ? fresh : api;
+    const next: ApiSettings = { ...base, models: { ...base.models, [base.provider]: id } };
+    saveApiSettings(next);
+    setApi(next);
+    setMenuOpen(false);
+  };
+
+  // با غیرفعال‌شدن تب چت، منوی مدل بسته می‌شود
+  useEffect(() => {
+    if (!active) setMenuOpen(false);
+  }, [active]);
 
   /** ارسال گفتگو به مدل و دریافت پاسخ زنده */
   const run = async (history: Msg[]) => {
@@ -298,18 +352,88 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
             <p className="truncate text-[12px] font-medium text-ink/50 dark:text-white/50">{t("chat_subtitle")}</p>
           </div>
           {ready && (
-            <button
-              type="button"
-              onClick={onSetupKey}
-              title={t("chat_change_model")}
-              className="inline-flex max-w-full items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-black text-emerald-700 ring-1 ring-emerald-500/25 transition hover:bg-emerald-500/20 dark:text-emerald-400"
-            >
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: provider.color }} />
-              <span className="truncate" dir="ltr">
-                {t("chat_model_badge", { provider: provider.name, model })}
-              </span>
-              <Settings2 className="h-3.5 w-3.5 shrink-0" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => void openModelMenu()}
+                title={t("chat_change_model")}
+                aria-expanded={menuOpen}
+                className="inline-flex max-w-full items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-black text-emerald-700 ring-1 ring-emerald-500/25 transition hover:bg-emerald-500/20 dark:text-emerald-400"
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: provider.color }} />
+                <span className="truncate" dir="ltr">
+                  {t("chat_model_badge", { provider: provider.name, model })}
+                </span>
+                <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition", menuOpen && "rotate-180")} />
+              </button>
+              {menuOpen && (
+                <>
+                  <button
+                    type="button"
+                    aria-hidden
+                    tabIndex={-1}
+                    className="fixed inset-0 z-20 cursor-default"
+                    onClick={() => setMenuOpen(false)}
+                  />
+                  <div className="absolute end-0 z-30 mt-2 w-72 max-w-[85vw] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-pine-900/10 dark:bg-pine-950 dark:ring-white/10">
+                    <div className="flex items-center gap-2 border-b border-pine-900/8 px-3.5 py-2.5 text-[11px] font-black text-ink/50 dark:border-white/10 dark:text-white/50">
+                      <span>
+                        {t("chat_change_model")} · {provider.name}
+                      </span>
+                      <span className="ms-auto inline-flex items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full",
+                            modelMenu?.live ? "bg-emerald-500" : "bg-gold-500"
+                          )}
+                        />
+                        {modelMenu?.live ? t("chat_model_live") : t("chat_model_builtin")}
+                      </span>
+                    </div>
+                    {modelsLoading || !modelMenu ? (
+                      <p className="flex items-center gap-2 px-3.5 py-4 text-[12.5px] font-bold text-ink/60 dark:text-white/60">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        {t("api_models_loading")}
+                      </p>
+                    ) : (
+                      <div className="max-h-72 overflow-y-auto py-1">
+                        {modelMenu.list.map((m) => {
+                          const isCurrent = m.id === activeModel(api);
+                          const isRec =
+                            m.id === recommendedModel(provider.id, modelMenu.list.map((x) => x.id));
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => pickModel(m.id)}
+                              className={cn(
+                                "flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-[13px] font-bold text-ink/80 transition hover:bg-pine-950/5 dark:text-white/80 dark:hover:bg-white/8",
+                                isCurrent && "bg-pine-950/5 font-black dark:bg-white/8"
+                              )}
+                            >
+                              <span className="truncate" dir="ltr">
+                                {m.id}
+                              </span>
+                              {isRec && (
+                                <span className="shrink-0 rounded-full bg-gold-400 px-2 py-0.5 text-[9.5px] font-black text-pine-950">
+                                  {t("api_recommended")}
+                                </span>
+                              )}
+                              {m.free && (
+                                <span className="shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-black text-emerald-600 ring-1 ring-emerald-500/40 dark:text-emerald-400">
+                                  {t("api_free")}
+                                </span>
+                              )}
+                              {isCurrent && <Check className="ms-auto h-4 w-4 shrink-0 text-clay-500" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           )}
           {msgs.length > 0 && (
             <button

@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  AlertCircle,
-  BadgeCheck,
-  CheckCircle2,
-  History as HistoryIcon,
-  Info,
-  Languages,
-  MessageCircle,
-  Settings as SettingsIcon,
-} from "lucide-react";
+import { AlertCircle, BadgeCheck, CheckCircle2, Info } from "lucide-react";
 import Header, { type Tab } from "./components/Header";
 import SettingsPage from "./components/SettingsPage";
 import { loadPrefs, savePrefs, SIZE_ZOOM, type UiPrefs } from "./lib/prefs";
@@ -17,15 +8,7 @@ import { fontFamilyFor, registerAllCustomFonts } from "./lib/customFont";
 import Translator from "./components/Translator";
 import Chat from "./components/Chat";
 import { Features, Footer } from "./components/Sections";
-import {
-  LANGUAGES,
-  loadHistory,
-  saveHistory,
-  type HistoryItem,
-  type ToastType,
-} from "./lib/translator";
-import { isNativeApp } from "./lib/offline";
-import HistoryPanel from "./components/HistoryPanel";
+import { LANGUAGES, type ToastType } from "./lib/translator";
 import {
   I18nContext,
   UI_LANG_KEY,
@@ -85,11 +68,6 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(() =>
     readLS(TAB_KEY) === "chat" ? "chat" : "translate"
   );
-  /* --- حالت اپ اندروید: به‌جای هدر و سوییچر وب، چهار تب پایین صفحه --- */
-  const native = isNativeApp();
-  const [appTab, setAppTab] = useState<"translate" | "chat" | "history" | "settings">("translate");
-  const [appHistory, setAppHistory] = useState<HistoryItem[]>(loadHistory);
-  const [restoreReq, setRestoreReq] = useState<{ item: HistoryItem; seq: number } | null>(null);
   /** وقتی از چت روی «تنظیم کلید» می‌زنیم، پنل کلید در مترجم باز شود */
   const [openApiSignal, setOpenApiSignal] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -152,146 +130,11 @@ export default function App() {
     [lang, notify]
   );
 
-  /* تاریخچه در تب اپ از همان حافظهٔ مشترک خوانده/نوشته می‌شود */
-  useEffect(() => {
-    if (appTab === "history") setAppHistory(loadHistory());
-  }, [appTab]);
-
-  const appToggleFav = (id: string) =>
-    setAppHistory((prev) => {
-      const next = prev.map((h) => (h.id === id ? { ...h, fav: !h.fav } : h));
-      saveHistory(next);
-      return next;
-    });
-  const appDeleteItem = (id: string) =>
-    setAppHistory((prev) => {
-      const next = prev.filter((h) => h.id !== id);
-      saveHistory(next);
-      return next;
-    });
-  const appClearHistory = () => {
-    setAppHistory([]);
-    saveHistory([]);
-    notify(t("n_history_cleared"), "success");
-  };
-  const appRestore = (item: HistoryItem) => {
-    setRestoreReq({ item, seq: Date.now() });
-    setAppTab("translate");
-  };
-  const goSetupKeyApp = () => {
-    setAppTab("translate");
-    setOpenApiSignal((v) => v + 1);
-    setTimeout(() => document.getElementById("translator")?.scrollIntoView({ behavior: "smooth" }), 50);
-  };
-
   const goSetupKey = () => {
     setTab("translate");
     setOpenApiSignal((v) => v + 1);
     setTimeout(() => document.getElementById("translator")?.scrollIntoView({ behavior: "smooth" }), 50);
   };
-
-  /* ================= حالت اپ اندروید =================
-     هدر، هیرو، بخش‌های معرفی و فوتر وب نیستند؛ چهار تب پایین صفحه:
-     ترجمه / چت (تمام‌صفحه) / تاریخچه / تنظیمات. نسخهٔ وب دست‌نخورده است. */
-  if (native) {
-    const appTabs = [
-      { id: "translate" as const, label: t("nav_translator"), Icon: Languages },
-      { id: "chat" as const, label: t("nav_chat"), Icon: MessageCircle },
-      { id: "history" as const, label: t("nav_history"), Icon: HistoryIcon },
-      { id: "settings" as const, label: t("settings_title"), Icon: SettingsIcon },
-    ];
-    return (
-      <I18nContext.Provider value={i18n}>
-        <div className="flex h-dvh flex-col bg-cream dark:bg-pine-950">
-          <div className="relative min-h-0 flex-1">
-            <div className={appTab === "translate" ? "h-full overflow-y-auto" : "hidden"}>
-              <Translator
-                appMode
-                notify={notify}
-                openApiSignal={openApiSignal}
-                active={appTab === "translate"}
-                restoreRequest={restoreReq}
-              />
-            </div>
-            <div className={appTab === "chat" ? "h-full" : "hidden"}>
-              <Chat appMode notify={notify} onSetupKey={goSetupKeyApp} active={appTab === "chat"} />
-            </div>
-            <div className={appTab === "history" ? "h-full overflow-y-auto" : "hidden"}>
-              <div className="mx-auto max-w-6xl px-4 pb-6 sm:px-6">
-                <HistoryPanel
-                  alwaysOpen
-                  items={appHistory}
-                  onRestore={appRestore}
-                  onToggleFav={appToggleFav}
-                  onDelete={appDeleteItem}
-                  onClear={appClearHistory}
-                  notify={notify}
-                />
-              </div>
-            </div>
-            <div className={appTab === "settings" ? "h-full" : "hidden"}>
-              <SettingsPage asTab prefs={prefs} onPrefs={setPrefs} onBack={() => {}} notify={notify} />
-            </div>
-          </div>
-
-          {/* نوار تب‌های پایین */}
-          <nav
-            aria-label="tabs"
-            className="relative z-40 shrink-0 border-t border-pine-900/10 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/10 dark:bg-pine-950/90"
-          >
-            <div className="mx-auto flex max-w-lg items-stretch justify-around px-2 py-2">
-              {appTabs.map(({ id, label, Icon }) => {
-                const on = appTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setAppTab(id)}
-                    aria-current={on ? "page" : undefined}
-                    className={cn(
-                      "flex flex-1 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[11px] font-bold transition",
-                      on
-                        ? "text-clay-600 dark:text-gold-400"
-                        : "text-ink/40 hover:text-pine-950 dark:text-white/40 dark:hover:text-white"
-                    )}
-                  >
-                    <Icon className="h-6 w-6" strokeWidth={on ? 2.4 : 2} />
-                    {label}
-                    <span className={cn("h-1 w-1 rounded-full", on ? "bg-clay-500 dark:bg-gold-400" : "bg-transparent")} />
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
-
-          {/* toasts — بالای نوار تب‌ها */}
-          <div aria-live="polite" role="status" className="pointer-events-none fixed bottom-24 right-1/2 z-[80] flex w-full max-w-sm translate-x-1/2 flex-col items-center gap-2 px-4">
-            <AnimatePresence>
-              {toasts.map((tst) => {
-                const s = toastStyle[tst.type];
-                return (
-                  <motion.div
-                    key={tst.id}
-                    layout
-                    initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    className={cn(
-                      "pointer-events-auto flex w-full items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-black shadow-2xl",
-                      s.cls
-                    )}
-                  >
-                    <s.Icon className="h-5 w-5 shrink-0" />
-                    {tst.msg}
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        </div>
-      </I18nContext.Provider>
-    );
-  }
 
   return (
     <I18nContext.Provider value={i18n}>

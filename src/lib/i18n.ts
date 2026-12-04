@@ -22,6 +22,13 @@ export const dict = {
   /* ---------- هدر ---------- */
   nav_translator: { fa: "مترجم", en: "Translator" , zh: "翻译", ru: "Переводчик" },
   nav_history: { fa: "تاریخچه", en: "History" , zh: "历史", ru: "История" },
+  off_title: { fa: "ترجمهٔ آفلاین", en: "Offline translation" , zh: "离线翻译", ru: "Офлайн-перевод" },
+  off_note: { fa: "بستهٔ هر زبان را یک‌بار دانلود کنید تا ترجمهٔ آفلاین آن زبان فعال شود.", en: "Download a language pack once to translate that language offline." , zh: "下载语言包一次，即可离线翻译该语言。", ru: "Скачайте языковой пакет один раз для офлайн-перевода." },
+  off_size: { fa: "حدود ۳۰ مگابایت", en: "About 30 MB" , zh: "约 30 MB", ru: "Около 30 МБ" },
+  off_download: { fa: "دانلود", en: "Download" , zh: "下载", ru: "Скачать" },
+  off_downloaded: { fa: "دانلود شده", en: "Downloaded" , zh: "已下载", ru: "Скачано" },
+  off_downloading: { fa: "در حال دانلود…", en: "Downloading…" , zh: "下载中…", ru: "Загрузка…" },
+  off_err: { fa: "انجام نشد؛ اینترنت را بررسی کنید و دوباره تلاش کنید.", en: "It failed. Check your connection and try again." , zh: "失败，请检查网络后重试。", ru: "Не удалось. Проверьте интернет и повторите." },
   github_btn: { fa: "سورس در گیت‌هاب", en: "Source on GitHub" , zh: "GitHub 源码", ru: "Код на GitHub" },
   theme_light: { fa: "حالت روشن", en: "Light mode" , zh: "浅色模式", ru: "Светлая тема" },
   theme_dark: { fa: "حالت تیره", en: "Dark mode" , zh: "深色模式", ru: "Тёмная тема" },

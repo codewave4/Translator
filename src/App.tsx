@@ -5,6 +5,7 @@ import Header, { type Tab } from "./components/Header";
 import SettingsPage from "./components/SettingsPage";
 import { loadPrefs, savePrefs, SIZE_ZOOM, type UiPrefs } from "./lib/prefs";
 import { fontFamilyFor, registerAllCustomFonts } from "./lib/customFont";
+import { initInstallCapture } from "./lib/install";
 import Translator from "./components/Translator";
 import Chat from "./components/Chat";
 import { Features, Footer } from "./components/Sections";
@@ -85,6 +86,7 @@ export default function App() {
   // فونت دلخواه کاربر (اگر ذخیره شده) از حافظهٔ مرورگر ثبت می‌شود
   useEffect(() => {
     void registerAllCustomFonts();
+    initInstallCapture();
   }, []);
 
   useEffect(() => {

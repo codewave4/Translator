@@ -1,4 +1,4 @@
-import { Globe, History, Languages, MessageSquare, Moon, Sun } from "lucide-react";
+import { History, Languages, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { GithubIcon } from "./icons";
 import { GITHUB_URL } from "./Sections";
 import { useI18n } from "../lib/i18n";
@@ -9,12 +9,13 @@ export type Tab = "translate" | "chat";
 interface Props {
   theme: "dark" | "light";
   onToggleTheme: () => void;
+  onOpenSettings: () => void;
   tab: Tab;
   onTab: (t: Tab) => void;
 }
 
-export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
-  const { t, toggle } = useI18n();
+export default function Header({ theme, onToggleTheme, onOpenSettings, tab, onTab }: Props) {
+  const { t } = useI18n();
 
   const tabs: { id: Tab; label: string; icon: typeof Languages }[] = [
     { id: "translate", label: t("nav_translator"), icon: Languages },
@@ -81,15 +82,14 @@ export default function Header({ theme, onToggleTheme, tab, onTab }: Props) {
             {t("github_btn")}
           </a>
 
-          {/* دکمه تغییر زبان رابط کاربری (فارسی / English) */}
+          {/* دکمه تنظیمات — زبان و بقیهٔ تنظیمات داخل صفحهٔ تنظیمات است */}
           <button
-            onClick={toggle}
-            title={t("lang_switch")}
-            aria-label={t("lang_switch")}
-            className="flex h-11 items-center gap-1.5 rounded-xl bg-gold-400 px-3 text-[13px] font-black text-pine-950 shadow-md transition hover:-translate-y-0.5 hover:bg-gold-500 dark:bg-gold-400 dark:hover:bg-gold-500"
+            onClick={onOpenSettings}
+            title={t("settings_title")}
+            aria-label={t("settings_title")}
+            className="grid h-11 w-11 place-items-center rounded-xl bg-gold-400 text-pine-950 shadow-md transition hover:-translate-y-0.5 hover:bg-gold-500 dark:bg-gold-400 dark:hover:bg-gold-500"
           >
-            <Globe className="h-4 w-4" />
-            {t("lang_switch_label")}
+            <Settings className="h-5 w-5" />
           </button>
 
           <button

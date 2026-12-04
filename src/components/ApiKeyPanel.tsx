@@ -23,6 +23,8 @@ import {
   TONES,
   detectMoreProvider,
   fetchModels,
+  orderModelsWithBroken,
+  brokenModelIds,
   providerById,
   recommendedModel,
   shortModel,
@@ -309,7 +311,9 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
       return !q || m.id.toLowerCase().includes(q);
     });
   }, [models, query, freeOnly, isOpenRouter, hasFree]);
-  const visible = showAll || query ? filtered : filtered.slice(0, SHORT_LIST);
+  const brokenIds = brokenModelIds(provider.id);
+  const orderedFiltered = orderModelsWithBroken(filtered, brokenIds);
+  const visible = showAll || query ? orderedFiltered : orderedFiltered.slice(0, SHORT_LIST);
   const recommended = useMemo(() => recommendedModel(provider.id, models.map((m) => m.id)), [models, provider.id]);
 
   const input =
@@ -603,6 +607,7 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
                       {visible.map((m) => {
                         const active = m.id === selected;
                         const rec = m.id === recommended;
+                        const brk = brokenIds.has(m.id);
                         const name = shortModel(m.id);
                         return (
                           <button
@@ -613,6 +618,7 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
                             title={m.id}
                             className={cn(
                               "flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2 text-start transition active:scale-[0.99]",
+                              brk && !active && "opacity-65",
                               active
                                 ? "bg-emerald-500/10 ring-2 ring-emerald-500"
                                 : "bg-white ring-1 ring-pine-900/10 hover:ring-pine-900/25 dark:bg-white/8 dark:ring-white/10 dark:hover:ring-white/25"
@@ -643,7 +649,7 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
                                 </span>
                               )}
                             </span>
-                            {(rec || (isOpenRouter && m.free)) && (
+                            {(rec || brk || (isOpenRouter && m.free)) && (
                               <span className="flex shrink-0 flex-col items-end gap-0.5">
                                 {rec && (
                                   <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full bg-gold-400/20 px-1.5 py-0.5 text-[9px] font-black text-gold-500 ring-1 ring-gold-500/30">
@@ -654,6 +660,11 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
                                 {isOpenRouter && m.free && (
                                   <span className="whitespace-nowrap rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-black text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-400">
                                     {t("api_free")}
+                                  </span>
+                                )}
+                                {brk && (
+                                  <span className="whitespace-nowrap rounded-full bg-red-500/10 px-1.5 py-0.5 text-[9px] font-black text-red-600 ring-1 ring-red-500/25 dark:text-red-400">
+                                    {t("api_model_broken")}
                                   </span>
                                 )}
                               </span>

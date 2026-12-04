@@ -50,7 +50,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: true,
     keyUrl: "https://aistudio.google.com/app/apikey",
     keyHint: "AIza…",
-    models: ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+    models: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"],
     color: "#4285F4",
   },
   {
@@ -81,11 +81,10 @@ export const PROVIDERS: ProviderInfo[] = [
     keyHint: "sk-or-…",
     models: [
       "openrouter/auto",
-      "meta-llama/llama-3.3-70b-instruct:free",
-      "qwen/qwen3-235b-a22b:free",
-      "mistralai/mistral-small-3.2-24b-instruct:free",
+      "google/gemma-4-31b-it:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "meta-llama/llama-3.3-70b-instruct",
       "openai/gpt-4o-mini",
-      "anthropic/claude-3.5-haiku",
       "deepseek/deepseek-chat",
     ],
     endpoint: "https://openrouter.ai/api/v1/chat/completions",
@@ -134,9 +133,9 @@ export const PROVIDERS: ProviderInfo[] = [
     keyUrl: "https://fireworks.ai/account/api-keys",
     keyHint: "fw_…",
     models: [
-      "accounts/fireworks/models/llama-v3p3-70b-instruct",
-      "accounts/fireworks/models/llama-v3p1-8b-instruct",
-      "accounts/fireworks/models/qwen2p5-72b-instruct",
+      "accounts/fireworks/models/gpt-oss-120b",
+      "accounts/fireworks/models/qwen3-235b-a22b-instruct-2507",
+      "accounts/fireworks/models/kimi-k2-instruct",
     ],
     endpoint: "https://api.fireworks.ai/inference/v1/chat/completions",
     color: "#6720FF",
@@ -164,7 +163,7 @@ export const PROVIDERS: ProviderInfo[] = [
     free: true,
     keyUrl: "https://cloud.sambanova.ai/apis",
     keyHint: "xxxxxxxx-xxxx-…",
-    models: ["Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct", "DeepSeek-V3-0324"],
+    models: ["MiniMax-M3.1-Flash", "gpt-oss-120b", "DeepSeek-V3.1"],
     endpoint: "https://api.sambanova.ai/v1/chat/completions",
     color: "#EE4C2C",
     keyPattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
@@ -968,17 +967,17 @@ function keepTextModel(id: string, p: ProviderId): boolean {
 /** مدل پیشنهادی هر سرویس (ارزان، سریع و مناسب ترجمه) */
 export function recommendedModel(p: ProviderId, ids: string[]): string {
   const prefs: Record<ProviderId, RegExp[]> = {
-    gemini: [/^gemini-2\.5-flash$/, /^gemini-2\.\d-flash$/, /flash-lite/, /flash/],
+    gemini: [/^gemini-3\.5-flash-lite$/, /^gemini-3\.1-flash-lite$/, /flash-lite/, /^gemini-2\.5-flash$/, /flash/],
     openai: [/^gpt-4o-mini$/, /^gpt-4\.1-mini$/, /mini/, /^gpt-4o$/],
     groq: [/gpt-oss-120b/, /gpt-oss-20b/, /gpt-oss/],
-    openrouter: [/llama-3\.3-70b-instruct:free/, /gemini.*flash.*:free/, /:free$/],
+    openrouter: [/gemma-4-31b-it:free/, /nemotron-3-ultra/, /llama-3\.3-70b-instruct/, /:free$/],
     mistral: [/^mistral-small-latest$/, /open-mistral-nemo/, /small/],
     deepseek: [/^deepseek-chat$/, /chat/],
     cerebras: [/^gpt-oss-120b$/, /^qwen-3\.8-27b$/, /gpt-oss/],
     together: [/Muse-Glimmer/i, /-Free$/i, /llama/i],
     xai: [/^grok-4\.3$/, /^grok-4\.7$/, /grok/],
-    fireworks: [/llama-v3p3-70b-instruct/, /llama-v3p1-8b-instruct/, /llama/],
-    sambanova: [/Meta-Llama-3\.3-70B-Instruct/, /Llama-3\.1-8B/, /Llama/],
+    fireworks: [/gpt-oss-120b/, /qwen3-235b/, /kimi-k2/],
+    sambanova: [/MiniMax-M3\.1-Flash/, /gpt-oss-120b/, /DeepSeek-V3\.1/],
   };
   for (const re of prefs[p]) {
     const hit = ids.find((id) => re.test(id));

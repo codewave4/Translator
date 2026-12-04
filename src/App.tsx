@@ -4,6 +4,7 @@ import { AlertCircle, BadgeCheck, CheckCircle2, Info } from "lucide-react";
 import Header, { type Tab } from "./components/Header";
 import SettingsPage from "./components/SettingsPage";
 import { loadPrefs, savePrefs, SIZE_ZOOM, type UiPrefs } from "./lib/prefs";
+import { fontFamilyFor, registerAllCustomFonts } from "./lib/customFont";
 import Translator from "./components/Translator";
 import Chat from "./components/Chat";
 import { Features, Footer } from "./components/Sections";
@@ -81,14 +82,24 @@ export default function App() {
     return () => mq.removeEventListener?.("change", fn);
   }, []);
 
+  // فونت دلخواه کاربر (اگر ذخیره شده) از حافظهٔ مرورگر ثبت می‌شود
+  useEffect(() => {
+    void registerAllCustomFonts();
+  }, []);
+
   useEffect(() => {
     const el = document.documentElement;
     el.classList.toggle("dark", isDark);
     if (isDark) el.dataset.theme = darkVariant;
     else delete el.dataset.theme;
     el.dataset.font = prefs.font;
+    if (prefs.font === "custom" && prefs.fontId) {
+      el.style.setProperty("--font-custom", `"${fontFamilyFor(prefs.fontId)}"`);
+    } else {
+      el.style.removeProperty("--font-custom");
+    }
     writeLS("salam-tr-theme", isDark ? "dark" : "light");
-  }, [isDark, darkVariant, prefs.font]);
+  }, [isDark, darkVariant, prefs.font, prefs.fontId]);
 
   // اندازهٔ فونت: زوم روی کل بدنه — المنت‌های fixed هم درست سر جایشان می‌مانند
   useEffect(() => {

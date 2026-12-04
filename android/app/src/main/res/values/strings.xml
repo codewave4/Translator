@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مترجم متن</string>
+    <string name="title_activity_main">مترجم متن</string>
+    <string name="package_name">com.bytex95.translator</string>
+    <string name="custom_url_scheme">com.bytex95.translator</string>
+</resources>

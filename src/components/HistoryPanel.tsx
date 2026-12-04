@@ -55,6 +55,26 @@ export default function HistoryPanel({
   const favs = items.filter((i) => i.fav);
   const list = tab === "all" ? items : favs;
 
+  // گروه‌بندی بر اساس روز (امروز / دیروز / قدیمی‌تر) روی همان فهرست فیلترشده
+  const dayStart = new Date();
+  dayStart.setHours(0, 0, 0, 0);
+  const t0 = dayStart.getTime();
+  const y0 = t0 - 86_400_000;
+  const groups = [
+    { key: "today", label: t("hist_today"), items: list.filter((h) => h.time >= t0) },
+    { key: "yesterday", label: t("hist_yesterday"), items: list.filter((h) => h.time >= y0 && h.time < t0) },
+    { key: "older", label: t("hist_older"), items: list.filter((h) => h.time < y0) },
+  ].filter((g) => g.items.length > 0);
+  // سرفصل‌ها و کارت‌ها در یک آرایهٔ تخت می‌آیند تا کارت‌ها فرزند مستقیم AnimatePresence بمانند و انیمیشن خروجشان کار کند
+  const rows: (
+    | { type: "head"; key: string; label: string }
+    | { type: "item"; key: string; h: HistoryItem }
+  )[] = [];
+  for (const g of groups) {
+    rows.push({ type: "head", key: `head-${g.key}`, label: g.label });
+    for (const h of g.items) rows.push({ type: "item", key: h.id, h });
+  }
+
   return (
     <section id="history" className="scroll-mt-24 pt-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -151,7 +171,26 @@ export default function HistoryPanel({
       ) : (
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <AnimatePresence initial={false}>
-            {list.map((h) => (
+            {rows.map((r) => {
+              if (r.type === "head") {
+                return (
+                  <motion.div
+                    key={r.key}
+                    layout
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="col-span-full flex items-center gap-3"
+                  >
+                    <span className="text-[12.5px] font-black text-ink/45 dark:text-white/45">
+                      {r.label}
+                    </span>
+                    <span className="h-px flex-1 bg-pine-900/10 dark:bg-white/10" />
+                  </motion.div>
+                );
+              }
+              const h = r.h;
+              return (
               <motion.article
                 key={h.id}
                 layout
@@ -238,7 +277,8 @@ export default function HistoryPanel({
                   </span>
                 </div>
               </motion.article>
-            ))}
+              );
+            })}
           </AnimatePresence>
         </div>
       )}

@@ -6,8 +6,6 @@ import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 
 interface Props {
-  /** در تب تاریخچهٔ اپ: همیشه باز است و سربرگ نقش دکمهٔ بازوبسته ندارد */
-  alwaysOpen?: boolean;
   items: HistoryItem[];
   onRestore: (item: HistoryItem) => void;
   onToggleFav: (id: string) => void;
@@ -17,7 +15,6 @@ interface Props {
 }
 
 export default function HistoryPanel({
-  alwaysOpen = false,
   items,
   onRestore,
   onToggleFav,
@@ -31,7 +28,7 @@ export default function HistoryPanel({
   /** حذف هر رکورد هم مثل پاک‌کردن همه، دو ضربه‌ای است تا لمس تصادفی چیزی را پاک نکند */
   const [armDeleteId, setArmDeleteId] = useState<string | null>(null);
   /** تاریخچه پیش‌فرض بسته است؛ با کلیک روی سربرگ باز/بسته می‌شود */
-  const [open, setOpen] = useState(alwaysOpen);
+  const [open, setOpen] = useState(false);
 
   // لینک «تاریخچه» در هدر (#history) هم بخش را باز کند
   useEffect(() => {
@@ -59,13 +56,11 @@ export default function HistoryPanel({
   const list = tab === "all" ? items : favs;
 
   return (
-    <section id="history" className={cn("scroll-mt-24", alwaysOpen ? "pt-4" : "pt-12")}>
+    <section id="history" className="scroll-mt-24 pt-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
-          onClick={() => {
-            if (!alwaysOpen) setOpen((v) => !v);
-          }}
+          onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls="history-body"
           className="flex items-center gap-2.5 text-xl font-black text-pine-950 dark:text-white"
@@ -77,14 +72,12 @@ export default function HistoryPanel({
           <span className="rounded-full bg-pine-950/6 px-3 py-1 text-xs font-black text-ink/55 dark:bg-white/10 dark:text-white/60">
             {n(items.length)}
           </span>
-          {!alwaysOpen && (
-            <ChevronDown
-              className={cn(
-                "h-5 w-5 shrink-0 text-ink/40 transition-transform duration-300 dark:text-white/40",
-                open && "rotate-180"
-              )}
-            />
-          )}
+          <ChevronDown
+            className={cn(
+              "h-5 w-5 shrink-0 text-ink/40 transition-transform duration-300 dark:text-white/40",
+              open && "rotate-180"
+            )}
+          />
         </button>
         {items.length > 0 && (
           <button

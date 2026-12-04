@@ -200,9 +200,10 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
   };
 
   /* --- ذخیره / انصراف / پیش‌فرض ---
-     تغییرات زنده اعمال می‌شوند؛ هنگام بازشدن صفحه یک نسخهٔ پشتیبان گرفته می‌شود
-     تا «انصراف» همه‌چیز را به همان حالت برگرداند. «پیش‌فرض» مقادیر کارخانه را
-     زنده اعمال می‌کند و در صفحه می‌ماند. */
+     قانون رد (۲۰۲۶-12-04): فقط «ذخیره» تغییرات را نگه می‌دارد. هنگام بازشدن
+     صفحه یک نسخهٔ پشتیبان گرفته می‌شود و «خروج» و «انصراف» هر دو همان را
+     برمی‌گردانند (هیچ تغییری اعمال نمی‌شود). «پیش‌فرض» مقادیر کارخانه را
+     زنده اعمال می‌کند و در صفحه می‌ماند — آن هم فقط با «ذخیره» ماندگار می‌شود. */
   const srcPrefix = langByCode(srcCode).speech.slice(0, 2).toLowerCase();
   const tgtPrefix = langByCode(tgtCode).speech.slice(0, 2).toLowerCase();
   const [voiceVer, setVoiceVer] = useState(0);
@@ -278,7 +279,7 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
           </h1>
           <button
             type="button"
-            onClick={onBack}
+            onClick={doCancel}
             aria-label={t("settings_exit")}
             className="inline-flex h-10 items-center gap-[7px] rounded-xl bg-pine-950/6 px-[15px] text-[13px] font-extrabold text-pine-950 ring-1 ring-pine-900/10 transition hover:bg-pine-950/10 dark:bg-white/8 dark:text-white dark:ring-white/15 dark:hover:bg-white/15"
           >

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, BadgeCheck, CheckCircle2, Info } from "lucide-react";
 import Header, { type Tab } from "./components/Header";
+import SettingsPage from "./components/SettingsPage";
+import { loadPrefs, savePrefs, SIZE_ZOOM, type UiPrefs } from "./lib/prefs";
 import Translator from "./components/Translator";
 import Chat from "./components/Chat";
 import { Features, Footer } from "./components/Sections";
@@ -41,12 +43,26 @@ const toastStyle: Record<ToastType, { cls: string; Icon: typeof Info }> = {
 const TAB_KEY = "salam-tr-tab";
 
 export default function App() {
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    typeof document !== "undefined" &&
-    document.documentElement.classList.contains("dark")
-      ? "dark"
-      : "light"
+  const [prefs, setPrefsState] = useState<UiPrefs>(loadPrefs);
+  const setPrefs = (p: UiPrefs) => {
+    setPrefsState(p);
+    savePrefs(p);
+  };
+  const [systemDark, setSystemDark] = useState<boolean>(
+    () =>
+      typeof window !== "undefined" &&
+      !!window.matchMedia?.("(prefers-color-scheme: dark)").matches
   );
+  const [view, setView] = useState<"main" | "settings">("main");
+  const isDark =
+    prefs.theme !== "light" && (prefs.theme !== "auto" || systemDark);
+  const darkVariant =
+    prefs.theme === "midnight" ||
+    prefs.theme === "grape" ||
+    prefs.theme === "wine" ||
+    prefs.theme === "forest"
+      ? prefs.theme
+      : prefs.darkTheme;
   const [lang, setLang] = useState<UiLang>(readStoredLang);
   const [tab, setTab] = useState<Tab>(() =>
     readLS(TAB_KEY) === "chat" ? "chat" : "translate"
@@ -59,9 +75,25 @@ export default function App() {
   const { t, n } = i18n;
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    writeLS("salam-tr-theme", theme);
-  }, [theme]);
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const fn = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener?.("change", fn);
+    return () => mq.removeEventListener?.("change", fn);
+  }, []);
+
+  useEffect(() => {
+    const el = document.documentElement;
+    el.classList.toggle("dark", isDark);
+    if (isDark) el.dataset.theme = darkVariant;
+    else delete el.dataset.theme;
+    el.dataset.font = prefs.font;
+    writeLS("salam-tr-theme", isDark ? "dark" : "light");
+  }, [isDark, darkVariant, prefs.font]);
+
+  // اندازهٔ فونت: زوم روی کل بدنه — المنت‌های fixed هم درست سر جایشان می‌مانند
+  useEffect(() => {
+    document.body.style.zoom = String(SIZE_ZOOM[prefs.size]);
+  }, [prefs.size]);
 
   // اعمال زبان و جهت صفحه (راست‌چین برای فارسی، چپ‌چین برای انگلیسی)
   useEffect(() => {
@@ -97,8 +129,11 @@ export default function App() {
     <I18nContext.Provider value={i18n}>
       <div id="top" className="min-h-screen">
         <Header
-          theme={theme}
-          onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          theme={isDark ? "dark" : "light"}
+          onToggleTheme={() =>
+            setPrefs({ ...prefs, theme: isDark ? "light" : prefs.darkTheme })
+          }
+          onOpenSettings={() => setView("settings")}
           tab={tab}
           onTab={setTab}
         />
@@ -167,14 +202,23 @@ export default function App() {
         <main className="pb-4">
           {/* هر دو تب همیشه سوار می‌مانند تا با جابه‌جایی بین تب‌ها، متن و وضعیت مترجم پاک نشود */}
           <div className={tab === "translate" ? undefined : "hidden"}>
-            <Translator notify={notify} openApiSignal={openApiSignal} active={tab === "translate"} />
+            <Translator notify={notify} openApiSignal={openApiSignal} active={tab === "translate" && view === "main"} />
             <Features />
           </div>
           <div className={tab === "chat" ? undefined : "hidden"}>
-            <Chat notify={notify} onSetupKey={goSetupKey} active={tab === "chat"} />
+            <Chat notify={notify} onSetupKey={goSetupKey} active={tab === "chat" && view === "main"} />
           </div>
         </main>
         <Footer />
+
+        {view === "settings" && (
+          <SettingsPage
+            prefs={prefs}
+            onPrefs={setPrefs}
+            onBack={() => setView("main")}
+            notify={notify}
+          />
+        )}
 
         {/* toasts */}
         <div aria-live="polite" role="status" className="pointer-events-none fixed bottom-6 right-1/2 z-[80] flex w-full max-w-sm translate-x-1/2 flex-col items-center gap-2 px-4">

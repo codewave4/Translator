@@ -70,6 +70,7 @@ import {
   type Stats,
 } from "../lib/translator";
 import { useI18n } from "../lib/i18n";
+import { removeLS } from "../lib/storage";
 import { exportTranslationPdf } from "../lib/pdf";
 import { cn } from "../utils/cn";
 
@@ -532,33 +533,8 @@ export default function Translator({
   const i18n = useI18n();
   const { t, n, ln, lang } = i18n;
 
-  /** پیش‌نویس ذخیره‌شده (متن + ترجمه) تا با رفرش صفحه از دست نرود */
-  const [draft0] = useState<{
-    input: string;
-    output: string;
-    usedEngine: EngineUsed | null;
-    detected: string;
-  }>(() => {
-    try {
-      const v = JSON.parse(store.get("salam-tr-draft", "null"));
-      if (v && typeof v.input === "string" && typeof v.output === "string") {
-        return {
-          input: v.input,
-          output: v.output,
-          usedEngine: (["google", "mymemory", "custom"].includes(v.usedEngine)
-            ? v.usedEngine
-            : null) as EngineUsed | null,
-          detected: typeof v.detected === "string" ? v.detected : "",
-        };
-      }
-    } catch {
-      /* noop */
-    }
-    return { input: "", output: "", usedEngine: null as EngineUsed | null, detected: "" };
-  });
-
-  const [input, setInput] = useState(draft0.input);
-  const [output, setOutput] = useState(draft0.output);
+  const [input, setInput] = useState("");
+  const [output, setOutput] = useState("");
   const [alternatives, setAlternatives] = useState<string[]>([]);
   const [src, setSrc] = useState(() => {
     const v = store.get("salam-tr-src", "auto");
@@ -568,14 +544,14 @@ export default function Translator({
     const v = store.get("salam-tr-tgt", "en");
     return validCode(v, false) ? v : "en";
   });
-  const [detected, setDetected] = useState(draft0.detected);
+  const [detected, setDetected] = useState("");
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 1 });
   const [engine, setEngine] = useState<Engine>(() => {
     const v = store.get("salam-tr-engine", "google");
     return validEngine(v) ? v : "google";
   });
-  const [usedEngine, setUsedEngine] = useState<EngineUsed | null>(draft0.usedEngine);
+  const [usedEngine, setUsedEngine] = useState<EngineUsed | null>(null);
   const [api, setApi] = useState<ApiSettings>(loadApiSettings);
   const [showApi, setShowApi] = useState(false);
   const [auto, setAuto] = useState(() => store.get("salam-tr-auto", "1") === "1");
@@ -605,11 +581,9 @@ export default function Translator({
   const abortRef = useRef<AbortController | null>(null);
   /** بعد از بازگردانی از تاریخچه یا لود پیش‌نویس، ترجمهٔ خودکار نباید خروجی را بازنویسی کند؛
       تا وقتی هر سه مقدار (متن/مبدأ/مقصد) همانِ بازگردانی‌شده‌اند رد می‌شود */
-  const restoredRef = useRef<{ text: string; src: string; tgt: string } | null>(
-    draft0.output !== "" ? { text: draft0.input, src, tgt } : null
-  );
+  const restoredRef = useRef<{ text: string; src: string; tgt: string } | null>(null);
   /** متنی که خروجیِ فعلی از آن ساخته شده؛ برای اینکه PDF با متنِ عوض‌شده ساخته نشود */
-  const outputForRef = useRef<string | null>(draft0.output !== "" ? draft0.input : null);
+  const outputForRef = useRef<string | null>(null);
   /** زبان مبدأ مؤثرِ ترجمهٔ قبلی؛ برای انتخاب مقصد جایگزین وقتی مبدأ و مقصد یکی می‌شوند */
   const lastGuessRef = useRef("");
   /** وضعیت واکشی ترجمهٔ مثال‌های دیکشنری (انجام‌شده/در حال انجام) تا تکرار و تلاشِ دوباره درست کار کند */
@@ -634,10 +608,11 @@ export default function Translator({
   useEffect(() => store.set("salam-tr-engine", engine), [engine]);
   useEffect(() => store.set("salam-tr-outsize", String(outSize)), [outSize]);
   useEffect(() => saveApiSettings(api), [api]);
-  // ذخیرهٔ پیش‌نویس (متن + ترجمه) برای رفرش صفحه
+  // قابلیت پیش‌نویس (نمایش متن قبلی هنگام ورود) به دستور کاربر حذف شد؛
+  // هر پیش‌نویس ذخیره‌شدهٔ قبلی هم پاک می‌شود تا چیزی از آن نماند
   useEffect(() => {
-    store.set("salam-tr-draft", JSON.stringify({ input, output, usedEngine, detected }));
-  }, [input, output, usedEngine, detected]);
+    removeLS("salam-tr-draft");
+  }, []);
   // با رفتن به تب دیگر، پخش صدا و میکروفون متوقف می‌شوند
   useEffect(() => {
     if (active) return;

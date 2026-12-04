@@ -193,6 +193,8 @@ export const dict = {
   chat_stopped: { fa: "(متوقف شد)", en: "(stopped)" },
   chat_model_badge: { fa: "{provider} • {model}", en: "{provider} • {model}" },
   chat_change_model: { fa: "تغییر مدل", en: "Change model" },
+  chat_model_live: { fa: "فهرست زنده", en: "Live list" },
+  chat_model_builtin: { fa: "فهرست داخلی", en: "Built-in list" },
   chat_suggest_1: { fa: "یک ایمیل رسمی برای درخواست مرخصی بنویس", en: "Write a formal email requesting time off" },
   chat_suggest_2: { fa: "تفاوت «را» و «رو» در فارسی چیست؟", en: "Explain the difference between “affect” and “effect”" },
   chat_suggest_3: { fa: "۵ ایده برای یادگیری سریع‌تر زبان انگلیسی", en: "5 tips to learn a new language faster" },

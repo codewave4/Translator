@@ -11,6 +11,7 @@ import {
   Cpu,
   Eraser,
   FileDown,
+  FileText,
   Globe,
   KeyRound,
   Languages,
@@ -569,6 +570,7 @@ export default function Translator({
   const [listening, setListening] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [dlOpen, setDlOpen] = useState(false);
   /* دیکشنری و مقایسهٔ موتورها — هر دو به ترجمهٔ فعلی وابسته‌اند */
   const [dict, setDict] = useState<DictData | undefined>(undefined);
   const [dictOpen, setDictOpen] = useState(false);
@@ -1087,6 +1089,25 @@ export default function Translator({
     }
   };
 
+  const exportTxt = () => {
+    if (!output.trim()) return;
+    // مثل PDF: خروجی باید مالِ همین متن باشد
+    if (outputForRef.current !== null && outputForRef.current.trim() !== input.trim()) {
+      notify(t("n_pdf_stale"), "error");
+      return;
+    }
+    const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `translation-${tgt}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setDlOpen(false);
+  };
+
   const saveEmail = () => {
     const v = emailDraft.trim();
     if (v && !/^\S+@\S+\.\S+$/.test(v)) {
@@ -1566,22 +1587,11 @@ export default function Translator({
               </span>
               <div className="flex items-center gap-1.5">
                 <button
-                  type="button"
-                  onClick={() => setOutSize((v) => (v >= 19 ? 15 : v + 2))}
-                  title={t("out_size")}
-                  aria-label={t("out_size")}
-                  className={cn(iconBtn, "h-11 w-11 bg-pine-950/5 text-pine-800 hover:bg-pine-950/10 dark:bg-white/8 dark:text-white dark:hover:bg-white/15")}
-                >
-                  <span className="font-black" style={{ fontSize: outSize }}>
-                    A
-                  </span>
-                </button>
-                <button
-                  onClick={() => void exportPdf()}
-                  disabled={!output.trim() || pdfBusy}
-                  title={t("btn_pdf")}
-                  aria-label={t("btn_pdf")}
-                  className={cn(iconBtn, "h-11 w-11 bg-pine-950/5 text-pine-800 hover:bg-pine-950/10 dark:bg-white/8 dark:text-white dark:hover:bg-white/15")}
+                  onClick={() => setDlOpen((v) => !v)}
+                  disabled={!output.trim()}
+                  title={t("dl_title")}
+                  aria-label={t("dl_title")}
+                  className={cn(iconBtn, "h-11 w-11 bg-pine-950/5 text-pine-800 hover:bg-pine-950/10 dark:bg-white/8 dark:text-white dark:hover:bg-white/15", dlOpen && "bg-gold-400/20 text-gold-600 ring-1 ring-gold-400/50 dark:bg-gold-400/15 dark:text-gold-400")}
                 >
                   {pdfBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1627,6 +1637,47 @@ export default function Translator({
                 </button>
               </div>
             </div>
+
+            <AnimatePresence>
+              {dlOpen && output && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-3 rounded-2xl bg-cream p-1.5 ring-1 ring-pine-950/5 dark:bg-white/5 dark:ring-white/10">
+                    <button
+                      type="button"
+                      onClick={() => { setDlOpen(false); void exportPdf(); }}
+                      disabled={pdfBusy}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start transition hover:bg-pine-950/5 dark:hover:bg-white/8"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pine-950/5 text-gold-600 dark:bg-white/8 dark:text-gold-400">
+                        {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                      </span>
+                      <span className="flex-1">
+                        <span className="block text-[13.5px] font-extrabold text-pine-950 dark:text-white">{t("dl_pdf")}</span>
+                        <span className="block text-[11px] font-bold text-pine-950/50 dark:text-white/50">{t("dl_pdf_sub")}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exportTxt}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start transition hover:bg-pine-950/5 dark:hover:bg-white/8"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pine-950/5 text-gold-600 dark:bg-white/8 dark:text-gold-400">
+                        <FileText className="h-4 w-4" />
+                      </span>
+                      <span className="flex-1">
+                        <span className="block text-[13.5px] font-extrabold text-pine-950 dark:text-white">{t("dl_txt")}</span>
+                        <span className="block text-[11px] font-bold text-pine-950/50 dark:text-white/50">{t("dl_txt_sub")}</span>
+                      </span>
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <div dir="auto" className="mt-2 min-h-[170px] flex-1 py-1 leading-9 font-medium" style={{ fontSize: outSize }}>
               {loading && !output ? (

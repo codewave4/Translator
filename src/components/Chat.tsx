@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertTriangle,
   Bot,
   Check,
   ChevronDown,
@@ -19,10 +20,12 @@ import {
 import {
   ProviderError,
   activeModel,
+  brokenModelIds,
   fetchModels,
   hasActiveKey,
   loadApiSettings,
   providerById,
+  orderModelsWithBroken,
   providerChat,
   recommendedModel,
   saveApiSettings,
@@ -30,6 +33,7 @@ import {
   type ApiSettings,
   type ChatMessage,
   type ModelInfo,
+  type ProviderId,
 } from "../lib/providers";
 import type { Notify } from "../lib/translator";
 import { readLS, writeLS } from "../lib/storage";
@@ -94,7 +98,11 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
   const [armClear, setArmClear] = useState(false);
   /** منوی تعویض سریع مدل در هدر چت (پیشنهاد ۷۳) */
   const [menuOpen, setMenuOpen] = useState(false);
-  const [modelMenu, setModelMenu] = useState<{ pid: string; list: ModelInfo[]; live: boolean } | null>(null);
+  const [modelMenu, setModelMenu] = useState<{ pid: ProviderId; list: ModelInfo[]; live: boolean } | null>(null);
+  /** مدل‌هایی که قبلاً خطای مدل داده‌اند (برای بنر هشدار و ترتیب فهرست) */
+  const [brokenSet, setBrokenSet] = useState<ReadonlySet<string>>(
+    () => brokenModelIds(loadApiSettings().provider)
+  );
   const [modelsLoading, setModelsLoading] = useState(false);
   const menuAbortRef = useRef<AbortController | null>(null);
 
@@ -109,7 +117,10 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
 
   // تنظیمات کلید ممکن است در تب مترجم عوض شده باشد؛ با فعال‌شدن تب چت دوباره خوانده می‌شود
   useEffect(() => {
-    if (active) setApi(loadApiSettings());
+    if (active) {
+      setApi(loadApiSettings());
+      setBrokenSet(brokenModelIds(loadApiSettings().provider));
+    }
   }, [active]);
 
   useEffect(() => {
@@ -274,6 +285,7 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
         "error"
       );
     } finally {
+      setBrokenSet(brokenModelIds(settings.provider));
       if (abortRef.current === ctrl) {
         setBusy(false);
         abortRef.current = null;
@@ -334,6 +346,14 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     setMsgs([]);
     setArmClear(false);
     notify(t("n_chat_cleared"), "success");
+  };
+
+  const menuBroken: ReadonlySet<string> = modelMenu ? brokenModelIds(modelMenu.pid) : new Set<string>();
+  const orderedMenuList = modelMenu ? orderModelsWithBroken(modelMenu.list, menuBroken) : [];
+  const selectedBroken = ready && brokenSet.has(activeModel(api));
+  const switchToRecommended = () => {
+    const ids = provider.models.filter((id) => !brokenSet.has(id));
+    pickModel(recommendedModel(provider.id, ids.length ? ids : provider.models));
   };
 
   const suggestions = [t("chat_suggest_1"), t("chat_suggest_2"), t("chat_suggest_3")];
@@ -397,18 +417,27 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
                       </p>
                     ) : (
                       <div className="max-h-72 overflow-y-auto py-1">
-                        {modelMenu.list.map((m) => {
+                        {orderedMenuList.map((m, idx) => {
                           const isCurrent = m.id === activeModel(api);
                           const isRec =
                             m.id === recommendedModel(provider.id, modelMenu.list.map((x) => x.id));
+                          const isBroken = menuBroken.has(m.id);
+                          const firstBroken =
+                            isBroken && (idx === 0 || !menuBroken.has(orderedMenuList[idx - 1].id));
                           return (
+                            <Fragment key={m.id}>
+                              {firstBroken && (
+                                <p className="px-3.5 pb-1 pt-2.5 text-[10.5px] font-black text-red-500/80">
+                                  {t("api_models_broken_group")}
+                                </p>
+                              )}
                             <button
-                              key={m.id}
                               type="button"
                               onClick={() => pickModel(m.id)}
                               className={cn(
                                 "flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-[13px] font-bold text-ink/80 transition hover:bg-pine-950/5 dark:text-white/80 dark:hover:bg-white/8",
-                                isCurrent && "bg-pine-950/5 font-black dark:bg-white/8"
+                                isCurrent && "bg-pine-950/5 font-black dark:bg-white/8",
+                                isBroken && "opacity-60"
                               )}
                             >
                               <span className="truncate" dir="ltr">
@@ -424,8 +453,14 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
                                   {t("api_free")}
                                 </span>
                               )}
+                              {isBroken && (
+                                <span className="shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-black text-red-600 ring-1 ring-red-500/40 dark:text-red-400">
+                                  {t("api_model_broken")}
+                                </span>
+                              )}
                               {isCurrent && <Check className="ms-auto h-4 w-4 shrink-0 text-clay-500" />}
                             </button>
+                            </Fragment>
                           );
                         })}
                       </div>
@@ -451,6 +486,23 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
             </button>
           )}
         </div>
+
+        {/* مدل انتخاب‌شده قبلاً خطای مدل داده: هشدار + تعویض یک‌لمسی */}
+        {selectedBroken && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-red-500/20 bg-red-500/10 px-4 py-2.5 sm:px-5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
+            <p className="text-[12.5px] font-bold text-red-600 dark:text-red-400">
+              {t("chat_model_broken_warn", { model })}
+            </p>
+            <button
+              type="button"
+              onClick={switchToRecommended}
+              className="ms-auto shrink-0 rounded-lg bg-red-500 px-3 py-1.5 text-[11.5px] font-black text-white transition hover:bg-red-600"
+            >
+              {t("chat_model_switch_rec")}
+            </button>
+          </div>
+        )}
 
         {/* بدون کلید */}
         {!ready ? (

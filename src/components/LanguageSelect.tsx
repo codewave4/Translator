@@ -14,7 +14,7 @@ interface Props {
 }
 
 export default function LanguageSelect({ value, onChange, allowAuto, align = "start" }: Props) {
-  const { t, lang } = useI18n();
+  const { t, lang, ln } = useI18n();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -74,7 +74,7 @@ export default function LanguageSelect({ value, onChange, allowAuto, align = "st
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-pine-950/8 text-[13px] font-black text-pine-800 dark:bg-white/12 dark:text-gold-400">
                 {current.code.toUpperCase()}
               </span>
-              <span className="truncate">{current[lang]}</span>
+              <span className="truncate">{ln(current.code)}</span>
               <span className="hidden truncate text-xs font-medium opacity-50 lg:inline">
                 {current.native}
               </span>
@@ -155,7 +155,7 @@ export default function LanguageSelect({ value, onChange, allowAuto, align = "st
                     >
                       {l.code.toUpperCase()}
                     </span>
-                    <span>{l[lang]}</span>
+                    <span>{ln(l.code)}</span>
                     <span className="text-xs opacity-50" dir="auto">
                       {l.native}
                     </span>

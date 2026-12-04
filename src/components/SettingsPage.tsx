@@ -1,6 +1,7 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Check,
+  Download,
   ExternalLink,
   RotateCcw,
   Settings,
@@ -29,6 +30,7 @@ import {
   type CustomFontMeta,
 } from "../lib/customFont";
 import { FLAG_CN, FLAG_GB, FLAG_IR, FLAG_RU } from "../lib/flags";
+import { canPromptInstall, isIOS, isStandalone, promptInstall } from "../lib/install";
 import { GITHUB_URL } from "./Sections";
 import { GithubIcon } from "./icons";
 import { cn } from "../utils/cn";
@@ -147,6 +149,20 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
     name: string;
   } | null>(null);
   const [armedDel, setArmedDel] = useState<string | null>(null);
+  const [standalone, setStandalone] = useState(() => isStandalone());
+  const [, setPromptTick] = useState(0);
+  useEffect(() => {
+    const fn = () => setPromptTick((v) => v + 1);
+    window.addEventListener("beforeinstallprompt", fn);
+    return () => window.removeEventListener("beforeinstallprompt", fn);
+  }, []);
+  const handleInstall = async () => {
+    if (canPromptInstall()) {
+      if (await promptInstall()) setStandalone(true);
+    } else if (!isIOS()) {
+      notify(t("install_app_sub"), "info");
+    }
+  };
   const fontFileRef = useRef<HTMLInputElement>(null);
   const fmtSize = (bytes: number) =>
     bytes >= 1024 * 1024
@@ -614,6 +630,19 @@ export default function SettingsPage({ prefs, onPrefs, onBack, notify }: Setting
               {n("1.0.0")}
             </span>
           </div>
+          {!standalone && (
+            <button type="button" onClick={() => void handleInstall()} className={rowCls(false)}>
+              <Download className="h-5 w-5 shrink-0 text-clay-600 dark:text-gold-400" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-extrabold text-pine-950 dark:text-white">
+                  {t("install_app")}
+                </span>
+                <span className="block text-[11px] font-semibold text-pine-950/50 dark:text-white/50">
+                  {isIOS() ? t("install_ios") : t("install_app_sub")}
+                </span>
+              </span>
+            </button>
+          )}
           <a
             href={GITHUB_URL}
             target="_blank"

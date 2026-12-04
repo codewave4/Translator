@@ -90,6 +90,8 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
   const [freeOnly, setFreeOnly] = useState(true);
 
   const abortRef = useRef<AbortController | null>(null);
+  /** آخرین فهرست مدل‌های گرفته‌شده؛ برای تلاش دوبارهٔ تست با مدل بعدی */
+  const modelIdsRef = useRef<string[]>([]);
   const testAbortRef = useRef<AbortController | null>(null);
   const testGenRef = useRef(0);
   const keyDraftRef = useRef("");
@@ -115,6 +117,7 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
       const list = await fetchModels(s, ctrl.signal);
       if (ctrl.signal.aborted) return "";
       setModels(list);
+      modelIdsRef.current = list.map((m) => m.id);
       setLive(true);
       const ids = list.map((m) => m.id);
       picked = keep && ids.includes(keep) ? keep : recommendedModel(p.id, ids);
@@ -127,6 +130,7 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
       }
       const fallback = p.models.map((id) => ({ id, free: p.free || /:free$/.test(id) }));
       setModels(fallback);
+      modelIdsRef.current = fallback.map((m) => m.id);
       setLive(false);
       picked = keep && p.models.includes(keep) ? keep : p.models[0];
     } finally {
@@ -248,8 +252,27 @@ export default function ApiKeyPanel({ settings, onChange, notify }: Props) {
       // ۱) اول لیست مدل‌ها را از خود سرویس بگیر (کلید را هم تأیید می‌کند)
       const model = await loadModels(s, settings.models[pid] ?? "", pid);
       if (!model || stale()) return;
-      // ۲) بعد با مدلی که واقعاً وجود دارد، یک ترجمه کوتاه تست کن
-      const ms = await testProvider(s, testCtrl.signal, model);
+      // ۲) بعد با مدلی که واقعاً وجود دارد، یک ترجمه کوتاه تست کن؛
+      // اگر آن مدل مرده بود، با مدل‌های بعدی هم امتحان می‌شود (تا ۳ تلاش)
+      // تا کلید سالم قربانی یک مدل بازنشسته نشود
+      let candidate = model;
+      let ms = 0;
+      const tried = new Set<string>();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          ms = await testProvider(s, testCtrl.signal, candidate);
+          break;
+        } catch (e) {
+          if (!(e instanceof ProviderError) || e.kind !== "model" || attempt === 2) throw e;
+          tried.add(candidate);
+          const rest = modelIdsRef.current.filter(
+            (id) => !tried.has(id) && !brokenModelIds(pid).has(id)
+          );
+          if (!rest.length) throw e;
+          candidate = recommendedModel(pid, rest);
+          setSelected(candidate);
+        }
+      }
       if (stale()) return;
       setOkMs(ms);
       setVerified(true);

@@ -7,6 +7,9 @@ interface OfflineTranslatePlugin {
   isModelDownloaded(options: { src: string; tgt: string }): Promise<{ downloaded: boolean }>;
   downloadModel(options: { src: string; tgt: string }): Promise<void>;
   translate(options: { text: string; src: string; tgt: string }): Promise<{ text: string }>;
+  isLanguageDownloaded(options: { lang: string }): Promise<{ downloaded: boolean }>;
+  downloadLanguage(options: { lang: string }): Promise<void>;
+  deleteLanguage(options: { lang: string }): Promise<void>;
 }
 
 const Native = registerPlugin<OfflineTranslatePlugin>("OfflineTranslate");
@@ -43,6 +46,21 @@ export async function ensureOfflineModel(
   await Native.downloadModel({ src, tgt });
   readyPairs.add(key);
   return true;
+}
+
+/** مدیریت بسته‌های زبان در تنظیمات اپ: بستهٔ هر زبان جداست و از همان‌جا
+ *  دانلود یا حذف می‌شود (فهرست زبان‌ها همان MLKIT_LANGS است). */
+export async function isLanguageDownloaded(code: string): Promise<boolean> {
+  const { downloaded } = await Native.isLanguageDownloaded({ lang: code });
+  return downloaded;
+}
+
+export async function downloadLanguageModel(code: string): Promise<void> {
+  await Native.downloadLanguage({ lang: code });
+}
+
+export async function deleteLanguageModel(code: string): Promise<void> {
+  await Native.deleteLanguage({ lang: code });
 }
 
 export async function offlineTranslateChunk(

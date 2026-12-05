@@ -590,22 +590,25 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
     <section id="chat" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-8 sm:px-6">
       <div className="flex flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_25px_70px_-25px_rgba(11,36,34,0.45)] ring-1 ring-pine-900/10 dark:bg-white/[0.04] dark:ring-white/10 dark:shadow-[0_25px_70px_-25px_rgba(0,0,0,0.8)]">
         {/* نوار بالا */}
-        <div className="flex flex-wrap items-center gap-3 border-b border-pine-900/8 p-4 sm:px-5 dark:border-white/10">
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-clay-500 to-clay-600 text-white shadow-lg shadow-clay-500/25">
-            <MessageSquare className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-black text-pine-950 dark:text-white">{t("chat_title")}</p>
-            <p className="truncate text-[12px] font-medium text-ink/50 dark:text-white/50">{t("chat_subtitle")}</p>
+        <div className="flex flex-col gap-3 border-b border-pine-900/8 p-4 sm:px-5 dark:border-white/10">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-clay-500 to-clay-600 text-white shadow-lg shadow-clay-500/25">
+              <MessageSquare className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[16px] font-black text-pine-950 dark:text-white">{t("chat_title")}</p>
+              <p className="truncate text-[12px] font-medium text-ink/50 dark:text-white/50">{t("chat_subtitle")}</p>
+            </div>
           </div>
+          <div className="flex items-center gap-2">
           {ready && (
-            <div className="relative">
+            <div className="relative min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => void openModelMenu()}
                 title={t("chat_change_model")}
                 aria-expanded={menuOpen}
-                className="inline-flex max-w-full items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-black text-emerald-700 ring-1 ring-emerald-500/25 transition hover:bg-emerald-500/20 dark:text-emerald-400"
+                className="inline-flex w-full max-w-full items-center justify-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] font-black text-emerald-700 ring-1 ring-emerald-500/25 transition hover:bg-emerald-500/20 dark:text-emerald-400"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: provider.color }} />
                 <span className="truncate" dir="ltr">
@@ -723,6 +726,7 @@ export default function Chat({ notify, onSetupKey, active }: Props) {
               {armClear ? t("chat_clear_confirm") : t("chat_clear")}
             </button>
           )}
+          </div>
         </div>
 
         {/* مدل انتخاب‌شده قبلاً خطای مدل داده: هشدار + تعویض یک‌لمسی */}

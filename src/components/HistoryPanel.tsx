@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, ChevronDown, History, RotateCcw, Star, Trash2 } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, History, RotateCcw, Star, Trash2 } from "lucide-react";
 import { timeAgo, type HistoryItem, type Notify } from "../lib/translator";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
@@ -10,6 +10,7 @@ interface Props {
   onRestore: (item: HistoryItem) => void;
   onToggleFav: (id: string) => void;
   onDelete: (id: string) => void;
+  onDeleteMany?: (ids: string[]) => void;
   onClear: () => void;
   notify: Notify;
 }
@@ -19,14 +20,16 @@ export default function HistoryPanel({
   onRestore,
   onToggleFav,
   onDelete,
+  onDeleteMany,
   onClear,
   notify,
 }: Props) {
   const { t, n, ln, lang } = useI18n();
   const [tab, setTab] = useState<"all" | "fav">("all");
   const [armClear, setArmClear] = useState(false);
-  /** حذف هر رکورد هم مثل پاک‌کردن همه، دو ضربه‌ای است تا لمس تصادفی چیزی را پاک نکند */
-  const [armDeleteId, setArmDeleteId] = useState<string | null>(null);
+  /** حالت انتخاب چندتایی: با زدن دکمهٔ حذفِ یک کارت باز می‌شود و همان کارت، انتخاب اول است */
+  const [selMode, setSelMode] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   /** تاریخچه پیش‌فرض بسته است؛ با کلیک روی سربرگ باز/بسته می‌شود */
   const [open, setOpen] = useState(false);
 
@@ -46,11 +49,37 @@ export default function HistoryPanel({
     return () => clearTimeout(tm);
   }, [armClear]);
 
+  // با بسته‌شدن بخش یا خالی‌شدن فهرست، حالت انتخاب هم بسته می‌شود
   useEffect(() => {
-    if (!armDeleteId) return;
-    const tm = setTimeout(() => setArmDeleteId(null), 3000);
-    return () => clearTimeout(tm);
-  }, [armDeleteId]);
+    if (!open || items.length === 0) {
+      setSelMode(false);
+      setSelected(new Set());
+    }
+  }, [open, items.length]);
+
+  const enterSel = (id: string) => {
+    setSelMode(true);
+    setSelected(new Set([id]));
+  };
+  const toggleSel = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const exitSel = () => {
+    setSelMode(false);
+    setSelected(new Set());
+  };
+  const deleteSelected = () => {
+    if (selected.size === 0) return;
+    const ids = [...selected];
+    if (onDeleteMany) onDeleteMany(ids);
+    else ids.forEach((id) => onDelete(id));
+    notify(t("hist_deleted_n", { n: n(ids.length) }), "success");
+    exitSel();
+  };
 
   const favs = items.filter((i) => i.fav);
   const list = tab === "all" ? items : favs;
@@ -198,19 +227,38 @@ export default function HistoryPanel({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ duration: 0.25 }}
-                onClick={() => onRestore(h)}
+                onClick={() => (selMode ? toggleSel(h.id) : onRestore(h))}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  // فقط وقتی فوکوس روی خود کارت است (نه دکمه‌های داخلش) بازگردانی انجام می‌شود
+                  // فقط وقتی فوکوس روی خود کارت است (نه دکمه‌های داخلش) عمل انجام می‌شود
                   if (e.target !== e.currentTarget) return;
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onRestore(h);
+                    if (selMode) toggleSel(h.id);
+                    else onRestore(h);
                   }
                 }}
-                className="group cursor-pointer rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-900/8 transition hover:-translate-y-1 hover:shadow-lg hover:ring-clay-500/30 dark:bg-white/[0.04] dark:ring-white/10 dark:hover:ring-gold-400/30"
+                className={cn(
+                  "group relative cursor-pointer rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-900/8 transition hover:-translate-y-1 hover:shadow-lg hover:ring-clay-500/30 dark:bg-white/[0.04] dark:ring-white/10 dark:hover:ring-gold-400/30",
+                  selMode &&
+                    selected.has(h.id) &&
+                    "ring-2 ring-gold-400 hover:ring-gold-400 dark:ring-gold-400 dark:hover:ring-gold-400"
+                )}
               >
+                {selMode && (
+                  <span
+                    style={{ insetInlineStart: -6 }}
+                    className={cn(
+                      "absolute -top-2.5 z-10 grid h-7 w-7 place-items-center rounded-full shadow-lg",
+                      selected.has(h.id)
+                        ? "bg-gold-400 text-pine-950"
+                        : "bg-pine-900 text-transparent ring-2 ring-white/40 dark:bg-pine-950"
+                    )}
+                  >
+                    <Check className="h-4 w-4" strokeWidth={3.2} />
+                  </span>
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-black">
                     <span className="rounded-full bg-pine-950/6 px-2.5 py-1 text-pine-800 dark:bg-white/10 dark:text-white">
@@ -236,6 +284,7 @@ export default function HistoryPanel({
                     <RotateCcw className="h-4 w-4 transition-transform group-hover:-rotate-180" />
                     {t("reuse")}
                   </span>
+                  {!selMode && (
                   <span className="ms-auto flex items-center gap-1">
                     <button
                       onClick={(e) => {
@@ -256,25 +305,16 @@ export default function HistoryPanel({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (armDeleteId === h.id) {
-                          onDelete(h.id);
-                          setArmDeleteId(null);
-                        } else {
-                          setArmDeleteId(h.id);
-                        }
+                        enterSel(h.id);
                       }}
-                      title={armDeleteId === h.id ? t("clear_confirm") : t("delete")}
+                      title={t("delete")}
                       aria-label={t("delete")}
-                      className={cn(
-                        "grid h-11 w-11 place-items-center rounded-xl transition active:scale-90",
-                        armDeleteId === h.id
-                          ? "bg-red-500 text-white shadow-lg shadow-red-500/30"
-                          : "text-ink/35 hover:bg-red-500/10 hover:text-red-500 dark:text-white/35"
-                      )}
+                      className="grid h-11 w-11 place-items-center rounded-xl text-ink/35 transition hover:bg-red-500/10 hover:text-red-500 active:scale-90 dark:text-white/35"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </span>
+                  )}
                 </div>
               </motion.article>
               );
@@ -282,6 +322,40 @@ export default function HistoryPanel({
           </AnimatePresence>
         </div>
       )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* نوار حذف گروهی در حالت انتخاب چندتایی */}
+      <AnimatePresence>
+        {selMode && (
+          <motion.div
+            initial={{ y: 80, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 80, opacity: 0 }}
+            transition={{ type: "spring", damping: 26, stiffness: 300 }}
+            className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-xl items-center gap-2.5 rounded-3xl bg-pine-950/[0.97] p-3 shadow-2xl ring-1 ring-white/15 dark:bg-pine-900"
+          >
+            <span className="whitespace-nowrap ps-1 text-[13px] font-black text-white">
+              {t("hist_selected_n", { n: n(selected.size) })}
+            </span>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={exitSel}
+              className="whitespace-nowrap rounded-2xl bg-white/10 px-3.5 py-2.5 text-[12.5px] font-black text-white/85 transition active:scale-95"
+            >
+              {t("settings_cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={deleteSelected}
+              disabled={selected.size === 0}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-2xl bg-red-500 px-3.5 py-2.5 text-[12.5px] font-black text-white shadow-lg shadow-red-500/25 transition active:scale-95 disabled:opacity-40"
+            >
+              <Trash2 className="h-4 w-4" />
+              {t("hist_delete_selected")}
+            </button>
           </motion.div>
         )}
       </AnimatePresence>

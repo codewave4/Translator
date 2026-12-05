@@ -1294,6 +1294,14 @@ export default function Translator({
       return next;
     });
 
+  const deleteMany = (ids: string[]) =>
+    setHistory((prev) => {
+      const drop = new Set(ids);
+      const next = prev.filter((h) => !drop.has(h.id));
+      saveHistory(next);
+      return next;
+    });
+
   const clearHistory = () => {
     setHistory([]);
     saveHistory([]);
@@ -1910,6 +1918,7 @@ export default function Translator({
         onRestore={restore}
         onToggleFav={toggleFav}
         onDelete={deleteItem}
+        onDeleteMany={deleteMany}
         onClear={clearHistory}
         notify={notify}
       />

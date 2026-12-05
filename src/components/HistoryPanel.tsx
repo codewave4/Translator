@@ -198,7 +198,7 @@ export default function HistoryPanel({
           </p>
         </div>
       ) : (
-        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        <div className="mt-4 grid gap-2.5 lg:grid-cols-2">
           <AnimatePresence initial={false}>
             {rows.map((r) => {
               if (r.type === "head") {
@@ -240,7 +240,7 @@ export default function HistoryPanel({
                   }
                 }}
                 className={cn(
-                  "group relative cursor-pointer rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-900/8 transition hover:-translate-y-1 hover:shadow-lg hover:ring-clay-500/30 dark:bg-white/[0.04] dark:ring-white/10 dark:hover:ring-gold-400/30",
+                  "group relative cursor-pointer rounded-[22px] bg-white px-[15px] py-[13px] shadow-sm ring-1 ring-pine-900/8 transition hover:-translate-y-1 hover:shadow-lg hover:ring-clay-500/30 dark:bg-white/[0.04] dark:ring-white/10 dark:hover:ring-gold-400/30",
                   selMode &&
                     selected.has(h.id) &&
                     "ring-2 ring-gold-400 hover:ring-gold-400 dark:ring-gold-400 dark:hover:ring-gold-400"
@@ -260,7 +260,7 @@ export default function HistoryPanel({
                   </span>
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-black">
+                  <div className="flex items-center gap-1.5 text-[11px] font-black">
                     <span className="rounded-full bg-pine-950/6 px-2.5 py-1 text-pine-800 dark:bg-white/10 dark:text-white">
                       {h.src === "auto" ? t("auto_detect") : ln(h.src)}
                     </span>
@@ -273,14 +273,14 @@ export default function HistoryPanel({
                     {timeAgo(h.time, lang)}
                   </span>
                 </div>
-                <p dir="auto" className="mt-3 line-clamp-2 text-sm leading-7 font-medium text-ink/70 dark:text-white/70">
+                <p dir="auto" className="mt-1.5 line-clamp-2 text-[13px] leading-[1.7] font-medium text-ink/70 dark:text-white/70">
                   {h.sourceText}
                 </p>
-                <p dir="auto" className="mt-1.5 line-clamp-2 text-[15px] leading-8 font-bold text-pine-950 dark:text-white">
+                <p dir="auto" className="mt-0.5 line-clamp-2 text-[14px] leading-[1.75] font-bold text-pine-950 dark:text-white">
                   {h.translatedText}
                 </p>
-                <div className="mt-3 flex items-center gap-1.5 border-t border-dashed border-pine-900/10 pt-3 dark:border-white/10">
-                  <span className="flex items-center gap-1.5 text-[13px] font-black text-clay-600 dark:text-gold-400">
+                <div className="mt-2 flex items-center gap-1.5 border-t border-dashed border-pine-900/10 pt-2 dark:border-white/10">
+                  <span className="flex items-center gap-1.5 text-xs font-black text-clay-600 dark:text-gold-400">
                     <RotateCcw className="h-4 w-4 transition-transform group-hover:-rotate-180" />
                     {t("reuse")}
                   </span>
@@ -294,7 +294,7 @@ export default function HistoryPanel({
                       title={h.fav ? t("fav_remove") : t("fav_add")}
                       aria-label={t("favorite")}
                       className={cn(
-                        "grid h-11 w-11 place-items-center rounded-xl transition active:scale-90",
+                        "grid h-9 w-9 place-items-center rounded-xl transition active:scale-90",
                         h.fav
                           ? "bg-gold-400/20 text-gold-500"
                           : "text-ink/35 hover:bg-gold-400/15 hover:text-gold-500 dark:text-white/35"
@@ -309,7 +309,7 @@ export default function HistoryPanel({
                       }}
                       title={t("delete")}
                       aria-label={t("delete")}
-                      className="grid h-11 w-11 place-items-center rounded-xl text-ink/35 transition hover:bg-red-500/10 hover:text-red-500 active:scale-90 dark:text-white/35"
+                      className="grid h-9 w-9 place-items-center rounded-xl text-ink/35 transition hover:bg-red-500/10 hover:text-red-500 active:scale-90 dark:text-white/35"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
